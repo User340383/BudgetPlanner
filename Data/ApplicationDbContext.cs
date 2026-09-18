@@ -13,4 +13,130 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
     public DbSet<FinancialScenario> FinancialScenarios => Set<FinancialScenario>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // ----- User -----
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.Property(u => u.DisplayName).IsRequired().HasMaxLength(100);
+            entity.Property(u => u.Email).IsRequired().HasMaxLength(256);
+            entity.HasIndex(u => u.Email).IsUnique();
+        });
+
+        // ----- Category -----
+        modelBuilder.Entity<Category>(entity =>
+        {
+            entity.Property(c => c.Name).IsRequired().HasMaxLength(100);
+
+            entity.HasOne(c => c.User)
+                .WithMany(u => u.Categories)
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // A user cannot have two categories with the same name.
+            entity.HasIndex(c => new { c.UserId, c.Name }).IsUnique();
+        });
+
+        // ----- Income -----
+        modelBuilder.Entity<Income>(entity =>
+        {
+            entity.Property(i => i.Amount).HasPrecision(18, 2);
+            entity.Property(i => i.Description).HasMaxLength(250);
+
+            entity.HasOne(i => i.User)
+                .WithMany(u => u.Incomes)
+                .HasForeignKey(i => i.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(i => new { i.UserId, i.Date });
+        });
+
+        // ----- Expense -----
+        modelBuilder.Entity<Expense>(entity =>
+        {
+            entity.Property(e => e.Amount).HasPrecision(18, 2);
+            entity.Property(e => e.Description).HasMaxLength(250);
+
+            entity.HasOne(e => e.User)
+                .WithMany(u => u.Expenses)
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // A category in use cannot be deleted out from under existing expenses.
+            entity.HasOne(e => e.Category)
+                .WithMany(c => c.Expenses)
+                .HasForeignKey(e => e.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(e => new { e.UserId, e.Date });
+            entity.HasIndex(e => e.CategoryId);
+        });
+
+        // ----- RecurringBill -----
+        modelBuilder.Entity<RecurringBill>(entity =>
+        {
+            entity.Property(b => b.Name).IsRequired().HasMaxLength(100);
+            entity.Property(b => b.Amount).HasPrecision(18, 2);
+            entity.Property(b => b.Frequency).HasConversion<string>().HasMaxLength(20);
+
+            entity.HasOne(b => b.User)
+                .WithMany(u => u.RecurringBills)
+                .HasForeignKey(b => b.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(b => new { b.UserId, b.DueDate });
+        });
+
+        // ----- Budget -----
+        modelBuilder.Entity<Budget>(entity =>
+        {
+            entity.Property(b => b.LimitAmount).HasPrecision(18, 2);
+
+            entity.HasOne(b => b.User)
+                .WithMany(u => u.Budgets)
+                .HasForeignKey(b => b.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // A category in use cannot be deleted out from under existing budgets.
+            entity.HasOne(b => b.Category)
+                .WithMany(c => c.Budgets)
+                .HasForeignKey(b => b.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // A category cannot have two budgets covering the same period.
+            entity.HasIndex(b => new { b.CategoryId, b.PeriodStart, b.PeriodEnd }).IsUnique();
+        });
+
+        // ----- SavingsGoal -----
+        modelBuilder.Entity<SavingsGoal>(entity =>
+        {
+            entity.Property(g => g.Name).IsRequired().HasMaxLength(100);
+            entity.Property(g => g.TargetAmount).HasPrecision(18, 2);
+            entity.Property(g => g.CurrentAmount).HasPrecision(18, 2);
+
+            entity.HasOne(g => g.User)
+                .WithMany(u => u.SavingsGoals)
+                .HasForeignKey(g => g.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(g => g.UserId);
+        });
+
+        // ----- FinancialScenario -----
+        modelBuilder.Entity<FinancialScenario>(entity =>
+        {
+            entity.Property(s => s.Name).IsRequired().HasMaxLength(100);
+            entity.Property(s => s.Description).HasMaxLength(500);
+
+            entity.HasOne(s => s.User)
+                .WithMany(u => u.FinancialScenarios)
+                .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(s => s.UserId);
+        });
+    }
 }

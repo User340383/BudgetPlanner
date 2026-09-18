@@ -10,4 +10,7 @@ public class Expense
     public bool IsRecurring { get; set; }
     public bool IsEssential { get; set; }
     public string? Description { get; set; }
+
+    public User? User { get; set; }
+    public Category? Category { get; set; }
 }

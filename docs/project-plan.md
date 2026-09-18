@@ -66,8 +66,9 @@ BudgetPlanner/
 └── Program.cs        # App startup/configuration
 ```
 
-Entity relationships, migrations, and schema constraints are deferred to Week 2
-(System Architecture & Database Design) per the milestone schedule.
+Entity relationships, migrations, and schema constraints were deferred to Week 2
+(System Architecture & Database Design) per the milestone schedule — see
+`architecture-database-design.md`.
 
 ## Week 1 Deliverables (this milestone)
 - [x] Finalized goals, users, scope, functional requirements, and technology stack

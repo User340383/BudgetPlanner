@@ -8,4 +8,7 @@ public class Budget
     public decimal LimitAmount { get; set; }
     public DateOnly PeriodStart { get; set; }
     public DateOnly PeriodEnd { get; set; }
+
+    public User? User { get; set; }
+    public Category? Category { get; set; }
 }

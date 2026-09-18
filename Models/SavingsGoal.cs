@@ -9,4 +9,6 @@ public class SavingsGoal
     public decimal CurrentAmount { get; set; }
     public DateOnly Deadline { get; set; }
     public int Priority { get; set; }
+
+    public User? User { get; set; }
 }
