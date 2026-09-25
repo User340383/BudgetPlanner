@@ -9,5 +9,5 @@ public class RecurringBill
     public BillFrequency Frequency { get; set; }
     public DateOnly DueDate { get; set; }
 
-    public User? User { get; set; }
+    public ApplicationUser? User { get; set; }
 }

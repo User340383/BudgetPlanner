@@ -10,5 +10,5 @@ public class SavingsGoal
     public DateOnly Deadline { get; set; }
     public int Priority { get; set; }
 
-    public User? User { get; set; }
+    public ApplicationUser? User { get; set; }
 }

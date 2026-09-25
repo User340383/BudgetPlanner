@@ -11,6 +11,6 @@ public class Expense
     public bool IsEssential { get; set; }
     public string? Description { get; set; }
 
-    public User? User { get; set; }
+    public ApplicationUser? User { get; set; }
     public Category? Category { get; set; }
 }

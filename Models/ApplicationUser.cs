@@ -1,10 +1,10 @@
+using Microsoft.AspNetCore.Identity;
+
 namespace BudgetPlanner.Models;
 
-public class User
+public class ApplicationUser : IdentityUser<int>
 {
-    public int Id { get; set; }
     public string DisplayName { get; set; } = string.Empty;
-    public string Email { get; set; } = string.Empty;
 
     public ICollection<Category> Categories { get; set; } = new List<Category>();
     public ICollection<Income> Incomes { get; set; } = new List<Income>();

@@ -1,11 +1,12 @@
 using BudgetPlanner.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace BudgetPlanner.Data;
 
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
+public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+    : IdentityUserContext<ApplicationUser, int>(options)
 {
-    public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Income> Incomes => Set<Income>();
     public DbSet<Expense> Expenses => Set<Expense>();
@@ -18,12 +19,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     {
         base.OnModelCreating(modelBuilder);
 
-        // ----- User -----
-        modelBuilder.Entity<User>(entity =>
+        // ----- ApplicationUser -----
+        // Identity's own OnModelCreating (called above) already configures the AspNetUsers
+        // table, its keys, and the unique index on normalized username/email.
+        modelBuilder.Entity<ApplicationUser>(entity =>
         {
             entity.Property(u => u.DisplayName).IsRequired().HasMaxLength(100);
-            entity.Property(u => u.Email).IsRequired().HasMaxLength(256);
-            entity.HasIndex(u => u.Email).IsUnique();
         });
 
         // ----- Category -----

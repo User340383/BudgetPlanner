@@ -17,6 +17,76 @@ namespace BudgetPlanner.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.11");
 
+            modelBuilder.Entity("BudgetPlanner.Models.ApplicationUser", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AccessFailedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("LockoutEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("LockoutEnd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PhoneNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("PhoneNumberConfirmed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedEmail")
+                        .HasDatabaseName("EmailIndex");
+
+                    b.HasIndex("NormalizedUserName")
+                        .IsUnique()
+                        .HasDatabaseName("UserNameIndex");
+
+                    b.ToTable("AspNetUsers", (string)null);
+                });
+
             modelBuilder.Entity("BudgetPlanner.Models.Budget", b =>
                 {
                     b.Property<int>("Id")
@@ -236,28 +306,66 @@ namespace BudgetPlanner.Migrations
                     b.ToTable("SavingsGoals");
                 });
 
-            modelBuilder.Entity("BudgetPlanner.Models.User", b =>
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<int>", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(100)
+                    b.Property<string>("ClaimType")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(256)
+                    b.Property<string>("ClaimValue")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Email")
-                        .IsUnique();
+                    b.HasIndex("UserId");
 
-                    b.ToTable("Users");
+                    b.ToTable("AspNetUserClaims", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<int>", b =>
+                {
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderDisplayName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("LoginProvider", "ProviderKey");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AspNetUserLogins", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<int>", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "LoginProvider", "Name");
+
+                    b.ToTable("AspNetUserTokens", (string)null);
                 });
 
             modelBuilder.Entity("BudgetPlanner.Models.Budget", b =>
@@ -268,7 +376,7 @@ namespace BudgetPlanner.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("Budgets")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -281,7 +389,7 @@ namespace BudgetPlanner.Migrations
 
             modelBuilder.Entity("BudgetPlanner.Models.Category", b =>
                 {
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("Categories")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -298,7 +406,7 @@ namespace BudgetPlanner.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("Expenses")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -311,7 +419,7 @@ namespace BudgetPlanner.Migrations
 
             modelBuilder.Entity("BudgetPlanner.Models.FinancialScenario", b =>
                 {
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("FinancialScenarios")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -322,7 +430,7 @@ namespace BudgetPlanner.Migrations
 
             modelBuilder.Entity("BudgetPlanner.Models.Income", b =>
                 {
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("Incomes")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -333,7 +441,7 @@ namespace BudgetPlanner.Migrations
 
             modelBuilder.Entity("BudgetPlanner.Models.RecurringBill", b =>
                 {
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("RecurringBills")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -344,7 +452,7 @@ namespace BudgetPlanner.Migrations
 
             modelBuilder.Entity("BudgetPlanner.Models.SavingsGoal", b =>
                 {
-                    b.HasOne("BudgetPlanner.Models.User", "User")
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
                         .WithMany("SavingsGoals")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -353,14 +461,34 @@ namespace BudgetPlanner.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("BudgetPlanner.Models.Category", b =>
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<int>", b =>
                 {
-                    b.Navigation("Budgets");
-
-                    b.Navigation("Expenses");
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
-            modelBuilder.Entity("BudgetPlanner.Models.User", b =>
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<int>", b =>
+                {
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<int>", b =>
+                {
+                    b.HasOne("BudgetPlanner.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BudgetPlanner.Models.ApplicationUser", b =>
                 {
                     b.Navigation("Budgets");
 
@@ -375,6 +503,13 @@ namespace BudgetPlanner.Migrations
                     b.Navigation("RecurringBills");
 
                     b.Navigation("SavingsGoals");
+                });
+
+            modelBuilder.Entity("BudgetPlanner.Models.Category", b =>
+                {
+                    b.Navigation("Budgets");
+
+                    b.Navigation("Expenses");
                 });
 #pragma warning restore 612, 618
         }

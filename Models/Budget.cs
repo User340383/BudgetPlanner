@@ -9,6 +9,6 @@ public class Budget
     public DateOnly PeriodStart { get; set; }
     public DateOnly PeriodEnd { get; set; }
 
-    public User? User { get; set; }
+    public ApplicationUser? User { get; set; }
     public Category? Category { get; set; }
 }

@@ -9,5 +9,5 @@ public class Income
     public bool IsRecurring { get; set; }
     public string? Description { get; set; }
 
-    public User? User { get; set; }
+    public ApplicationUser? User { get; set; }
 }
