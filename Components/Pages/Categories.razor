@@ -1,0 +1,159 @@
+@page "/categories"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject CategoryService CategoryService
+
+<PageTitle>Categories</PageTitle>
+
+<h1>Categories</h1>
+<p class="text-muted">Categories are used to group expenses for budgeting and reporting.</p>
+
+@if (errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+<EditForm Model="newCategory" OnValidSubmit="AddAsync" class="row g-2 mb-4 align-items-end">
+    <DataAnnotationsValidator />
+    <div class="col-auto">
+        <label class="form-label" for="newCategoryName">New category</label>
+        <InputText @bind-Value="newCategory.Name" id="newCategoryName" class="form-control" placeholder="e.g. Subscriptions" />
+        <ValidationMessage For="() => newCategory.Name" class="text-danger" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Add</button>
+    </div>
+</EditForm>
+
+@if (categories is null)
+{
+    <p>Loading...</p>
+}
+else if (categories.Count == 0)
+{
+    <p>No categories yet.</p>
+}
+else
+{
+    <table class="table">
+        <thead><tr><th>Name</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var category in categories)
+        {
+            <tr>
+                <td style="max-width: 20rem;">
+                    @if (renamingId == category.Id)
+                    {
+                        <input class="form-control" @bind="renameValue" @bind:event="oninput" />
+                    }
+                    else
+                    {
+                        @category.Name
+                    }
+                </td>
+                <td>
+                    @if (renamingId == category.Id)
+                    {
+                        <button class="btn btn-sm btn-primary" @onclick="() => SaveRenameAsync(category.Id)">Save</button>
+                        <button class="btn btn-sm btn-secondary" @onclick="CancelRename">Cancel</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-primary" @onclick="() => StartRename(category)">Rename</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(category.Id)">Delete</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private List<Category>? categories;
+    private NewCategoryModel newCategory = new();
+    private int? renamingId;
+    private string renameValue = "";
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        categories = await CategoryService.GetForUserAsync(userId);
+    }
+
+    private async Task AddAsync()
+    {
+        errorMessage = null;
+        if (!await CategoryService.AddAsync(userId, newCategory.Name))
+        {
+            errorMessage = $"You already have a category named \"{newCategory.Name}\".";
+            return;
+        }
+
+        newCategory = new();
+        await ReloadAsync();
+    }
+
+    private void StartRename(Category category)
+    {
+        renamingId = category.Id;
+        renameValue = category.Name;
+        errorMessage = null;
+    }
+
+    private void CancelRename()
+    {
+        renamingId = null;
+        renameValue = "";
+    }
+
+    private async Task SaveRenameAsync(int categoryId)
+    {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(renameValue))
+        {
+            errorMessage = "Category name cannot be blank.";
+            return;
+        }
+
+        if (!await CategoryService.RenameAsync(userId, categoryId, renameValue.Trim()))
+        {
+            errorMessage = $"You already have a category named \"{renameValue}\".";
+            return;
+        }
+
+        CancelRename();
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(int categoryId)
+    {
+        errorMessage = null;
+        if (!await CategoryService.DeleteAsync(userId, categoryId))
+        {
+            errorMessage = "This category is used by one or more expenses or budgets and can't be deleted.";
+            return;
+        }
+
+        await ReloadAsync();
+    }
+
+    private sealed class NewCategoryModel
+    {
+        [Required]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+    }
+}

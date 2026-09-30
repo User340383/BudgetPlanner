@@ -5,10 +5,12 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Identity
 @using BudgetPlanner.Models
+@using BudgetPlanner.Services
 
 @inject UserManager<ApplicationUser> UserManager
 @inject IUserStore<ApplicationUser> UserStore
 @inject SignInManager<ApplicationUser> SignInManager
+@inject CategoryService CategoryService
 @inject ILogger<Register> Logger
 @inject IdentityRedirectManager RedirectManager
 
@@ -81,6 +83,7 @@
         }
 
         Logger.LogInformation("User created a new account with password.");
+        await CategoryService.SeedDefaultsAsync(user.Id);
 
         await SignInManager.SignInAsync(user, isPersistent: false);
         RedirectManager.RedirectTo(ReturnUrl);

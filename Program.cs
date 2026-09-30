@@ -2,6 +2,7 @@ using BudgetPlanner.Components;
 using BudgetPlanner.Components.Account;
 using BudgetPlanner.Data;
 using BudgetPlanner.Models;
+using BudgetPlanner.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -33,7 +34,13 @@ builder.Services.AddAuthorization(options =>
         .Build();
 });
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
+// Blazor Server's DI scope lives for the whole circuit (the entire user session), not per
+// request/page - so a single injected ApplicationDbContext would accumulate tracked entities
+// across every page a user visits. AddDbContextFactory also registers a scoped
+// ApplicationDbContext sourced from the factory (used by Identity's stores below); the app's
+// own services instead inject IDbContextFactory directly to get a fresh, short-lived context
+// per operation.
+builder.Services.AddDbContextFactory<ApplicationDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
@@ -44,6 +51,10 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddSignInManager()
     .AddDefaultTokenProviders();
+
+builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped<IncomeService>();
+builder.Services.AddScoped<ExpenseService>();
 
 var app = builder.Build();
 

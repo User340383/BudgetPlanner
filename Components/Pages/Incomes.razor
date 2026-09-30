@@ -1,0 +1,187 @@
+@page "/income"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject IncomeService IncomeService
+
+<PageTitle>Income</PageTitle>
+
+<h1>Income</h1>
+
+<div class="row mb-3 g-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">From</label>
+        <InputDate @bind-Value="periodStart" @bind-Value:after="ReloadTotalAsync" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">To</label>
+        <InputDate @bind-Value="periodEnd" @bind-Value:after="ReloadTotalAsync" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <p class="mb-0"><strong>Total for period: @periodTotal.ToString("C")</strong></p>
+    </div>
+</div>
+
+<EditForm Model="formModel" OnValidSubmit="SaveAsync" class="row g-2 mb-4 align-items-end">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" />
+    <div class="col-auto">
+        <label class="form-label">Amount</label>
+        <InputNumber @bind-Value="formModel.Amount" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Date</label>
+        <InputDate @bind-Value="formModel.Date" class="form-control" />
+    </div>
+    <div class="col-auto form-check mb-2">
+        <InputCheckbox @bind-Value="formModel.IsRecurring" class="form-check-input" id="incomeIsRecurring" />
+        <label class="form-check-label" for="incomeIsRecurring">Recurring</label>
+    </div>
+    <div class="col">
+        <label class="form-label">Description</label>
+        <InputText @bind-Value="formModel.Description" class="form-control" placeholder="Optional" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">@(editingId is null ? "Add" : "Save")</button>
+        @if (editingId is not null)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+        }
+    </div>
+</EditForm>
+
+@if (incomes is null)
+{
+    <p>Loading...</p>
+}
+else if (incomes.Count == 0)
+{
+    <p>No income recorded yet.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Amount</th>
+                <th>Recurring</th>
+                <th>Description</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var income in incomes)
+        {
+            <tr>
+                <td>@income.Date.ToString("MMM d, yyyy")</td>
+                <td>@income.Amount.ToString("C")</td>
+                <td>@(income.IsRecurring ? "Yes" : "No")</td>
+                <td>@income.Description</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(income)">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(income.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private List<Income>? incomes;
+    private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly periodEnd = DateOnly.FromDateTime(DateTime.Today);
+    private decimal periodTotal;
+    private IncomeFormModel formModel = new();
+    private int? editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        incomes = await IncomeService.GetForUserAsync(userId);
+        await ReloadTotalAsync();
+    }
+
+    private async Task ReloadTotalAsync()
+    {
+        periodTotal = await IncomeService.GetTotalAsync(userId, periodStart, periodEnd);
+    }
+
+    private void StartEdit(Income income)
+    {
+        editingId = income.Id;
+        formModel = new IncomeFormModel
+        {
+            Amount = income.Amount,
+            Date = income.Date,
+            IsRecurring = income.IsRecurring,
+            Description = income.Description
+        };
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        formModel = new();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editingId is int id)
+        {
+            await IncomeService.UpdateAsync(userId, new Income
+            {
+                Id = id,
+                Amount = formModel.Amount,
+                Date = formModel.Date,
+                IsRecurring = formModel.IsRecurring,
+                Description = formModel.Description
+            });
+        }
+        else
+        {
+            await IncomeService.AddAsync(new Income
+            {
+                UserId = userId,
+                Amount = formModel.Amount,
+                Date = formModel.Date,
+                IsRecurring = formModel.IsRecurring,
+                Description = formModel.Description
+            });
+        }
+
+        CancelEdit();
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        await IncomeService.DeleteAsync(userId, id);
+        await ReloadAsync();
+    }
+
+    private sealed class IncomeFormModel
+    {
+        [Range(0.01, 1_000_000_000)]
+        public decimal Amount { get; set; }
+
+        [Required]
+        public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+
+        public bool IsRecurring { get; set; }
+
+        [StringLength(250)]
+        public string? Description { get; set; }
+    }
+}
