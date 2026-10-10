@@ -55,6 +55,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<IncomeService>();
 builder.Services.AddScoped<ExpenseService>();
+builder.Services.AddScoped<RecurringBillService>();
 
 var app = builder.Build();
 

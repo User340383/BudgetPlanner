@@ -1,0 +1,241 @@
+@page "/bills"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject RecurringBillService BillService
+
+<PageTitle>Bills</PageTitle>
+
+<h1>Bills</h1>
+
+<h2 class="h4">Upcoming</h2>
+<div class="row mb-2 g-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">Within the next</label>
+        <div class="input-group">
+            <InputNumber @bind-Value="upcomingWithinDays" @bind-Value:after="ReloadUpcomingAsync" class="form-control" style="max-width: 6rem;" />
+            <span class="input-group-text">days</span>
+        </div>
+    </div>
+</div>
+
+@if (upcoming is null)
+{
+    <p>Loading...</p>
+}
+else if (upcoming.Count == 0)
+{
+    <p>No bills due in this window.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead><tr><th>Bill</th><th>Next due</th><th>Expected amount</th></tr></thead>
+        <tbody>
+        @foreach (var item in upcoming)
+        {
+            <tr>
+                <td>@item.Bill.Name</td>
+                <td>@item.NextDueDate.ToString("MMM d, yyyy")</td>
+                <td>@item.Bill.Amount.ToString("C")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+<h2 class="h4 mt-4">All Bills</h2>
+
+<div class="row mb-3 g-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">From</label>
+        <InputDate @bind-Value="periodStart" @bind-Value:after="ReloadTotalAsync" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">To</label>
+        <InputDate @bind-Value="periodEnd" @bind-Value:after="ReloadTotalAsync" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <p class="mb-0"><strong>Total due in period: @periodTotal.ToString("C")</strong></p>
+    </div>
+</div>
+
+<EditForm Model="formModel" OnValidSubmit="SaveAsync" class="row g-2 mb-4 align-items-end">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" />
+    <div class="col-auto">
+        <label class="form-label">Name</label>
+        <InputText @bind-Value="formModel.Name" class="form-control" placeholder="e.g. Rent" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Amount</label>
+        <InputNumber @bind-Value="formModel.Amount" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Frequency</label>
+        <InputSelect @bind-Value="formModel.Frequency" class="form-select">
+            @foreach (var frequency in Enum.GetValues<BillFrequency>())
+            {
+                <option value="@frequency">@frequency</option>
+            }
+        </InputSelect>
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Due date</label>
+        <InputDate @bind-Value="formModel.DueDate" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">@(editingId is null ? "Add" : "Save")</button>
+        @if (editingId is not null)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+        }
+    </div>
+</EditForm>
+
+@if (bills is null)
+{
+    <p>Loading...</p>
+}
+else if (bills.Count == 0)
+{
+    <p>No bills recorded yet.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Amount</th>
+                <th>Frequency</th>
+                <th>Due date</th>
+                <th>Next due</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var bill in bills)
+        {
+            <tr>
+                <td>@bill.Name</td>
+                <td>@bill.Amount.ToString("C")</td>
+                <td>@bill.Frequency</td>
+                <td>@bill.DueDate.ToString("MMM d, yyyy")</td>
+                <td>@RecurringBillService.NextOccurrenceOnOrAfter(bill.DueDate, bill.Frequency, DateOnly.FromDateTime(DateTime.Today)).ToString("MMM d, yyyy")</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(bill)">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(bill.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private List<RecurringBill>? bills;
+    private List<UpcomingBill>? upcoming;
+    private int upcomingWithinDays = 30;
+    private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly periodEnd = DateOnly.FromDateTime(DateTime.Today);
+    private decimal periodTotal;
+    private BillFormModel formModel = new();
+    private int? editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        bills = await BillService.GetForUserAsync(userId);
+        await ReloadUpcomingAsync();
+        await ReloadTotalAsync();
+    }
+
+    private async Task ReloadUpcomingAsync()
+    {
+        upcoming = await BillService.GetUpcomingAsync(userId, DateOnly.FromDateTime(DateTime.Today), upcomingWithinDays);
+    }
+
+    private async Task ReloadTotalAsync()
+    {
+        periodTotal = await BillService.GetTotalDueInPeriodAsync(userId, periodStart, periodEnd);
+    }
+
+    private void StartEdit(RecurringBill bill)
+    {
+        editingId = bill.Id;
+        formModel = new BillFormModel
+        {
+            Name = bill.Name,
+            Amount = bill.Amount,
+            Frequency = bill.Frequency,
+            DueDate = bill.DueDate
+        };
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        formModel = new();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editingId is int id)
+        {
+            await BillService.UpdateAsync(userId, new RecurringBill
+            {
+                Id = id,
+                Name = formModel.Name,
+                Amount = formModel.Amount,
+                Frequency = formModel.Frequency,
+                DueDate = formModel.DueDate
+            });
+        }
+        else
+        {
+            await BillService.AddAsync(new RecurringBill
+            {
+                UserId = userId,
+                Name = formModel.Name,
+                Amount = formModel.Amount,
+                Frequency = formModel.Frequency,
+                DueDate = formModel.DueDate
+            });
+        }
+
+        CancelEdit();
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        await BillService.DeleteAsync(userId, id);
+        await ReloadAsync();
+    }
+
+    private sealed class BillFormModel
+    {
+        [Required]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+
+        [Range(0.01, 1_000_000_000)]
+        public decimal Amount { get; set; }
+
+        public BillFrequency Frequency { get; set; } = BillFrequency.Monthly;
+
+        [Required]
+        public DateOnly DueDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    }
+}
