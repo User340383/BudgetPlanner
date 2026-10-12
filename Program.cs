@@ -56,6 +56,7 @@ builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<IncomeService>();
 builder.Services.AddScoped<ExpenseService>();
 builder.Services.AddScoped<RecurringBillService>();
+builder.Services.AddScoped<BudgetService>();
 
 var app = builder.Build();
 

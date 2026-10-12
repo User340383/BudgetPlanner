@@ -1,0 +1,237 @@
+@page "/budgets"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject BudgetService BudgetService
+@inject CategoryService CategoryService
+
+<PageTitle>Budgets</PageTitle>
+
+<h1>Budgets</h1>
+
+@if (categories is not null && categories.Count == 0)
+{
+    <div class="alert alert-warning">
+        You don't have any categories yet. <a href="categories">Create one</a> before adding budgets.
+    </div>
+}
+
+@if (errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+<EditForm Model="formModel" OnValidSubmit="SaveAsync" class="row g-2 mb-4 align-items-end">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" />
+    <div class="col-auto">
+        <label class="form-label">Category</label>
+        <InputSelect @bind-Value="formModel.CategoryId" class="form-select">
+            <option value="0">Select a category</option>
+            @if (categories is not null)
+            {
+                @foreach (var category in categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
+            }
+        </InputSelect>
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Limit</label>
+        <InputNumber @bind-Value="formModel.LimitAmount" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Period start</label>
+        <InputDate @bind-Value="formModel.PeriodStart" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Period end</label>
+        <InputDate @bind-Value="formModel.PeriodEnd" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">@(editingId is null ? "Add" : "Save")</button>
+        @if (editingId is not null)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+        }
+    </div>
+</EditForm>
+
+@if (statuses is null)
+{
+    <p>Loading...</p>
+}
+else if (statuses.Count == 0)
+{
+    <p>No budgets set up yet.</p>
+}
+else
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Category</th>
+                <th>Period</th>
+                <th>Limit</th>
+                <th>Actual</th>
+                <th style="min-width: 10rem;">Progress</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var status in statuses)
+        {
+            var budget = status.Budget;
+            var percent = budget.LimitAmount > 0 ? (double)(status.ActualSpent / budget.LimitAmount * 100) : 0;
+            var barWidth = Math.Min(100, Math.Max(0, percent));
+            var barClass = status.IsOverBudget ? "bg-danger" : status.IsProjectedToExceed ? "bg-warning" : "bg-success";
+
+            <tr>
+                <td>@budget.Category?.Name</td>
+                <td>@budget.PeriodStart.ToString("MMM d")&ndash;@budget.PeriodEnd.ToString("MMM d, yyyy")</td>
+                <td>@budget.LimitAmount.ToString("C")</td>
+                <td>@status.ActualSpent.ToString("C")</td>
+                <td>
+                    <div class="progress" role="progressbar" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar @barClass" style="width: @barWidth.ToString("0")%">@percent.ToString("0")%</div>
+                    </div>
+                </td>
+                <td>
+                    @if (status.IsOverBudget)
+                    {
+                        <span class="badge bg-danger">Over budget</span>
+                    }
+                    else if (status.IsProjectedToExceed)
+                    {
+                        <span class="badge bg-warning text-dark">Projected to exceed</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success">On track</span>
+                    }
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(budget)">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(budget.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private List<Category>? categories;
+    private List<BudgetStatus>? statuses;
+    private BudgetFormModel formModel = new();
+    private int? editingId;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        categories = await CategoryService.GetForUserAsync(userId);
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        statuses = await BudgetService.GetStatusesForUserAsync(userId);
+    }
+
+    private void StartEdit(Budget budget)
+    {
+        editingId = budget.Id;
+        formModel = new BudgetFormModel
+        {
+            CategoryId = budget.CategoryId,
+            LimitAmount = budget.LimitAmount,
+            PeriodStart = budget.PeriodStart,
+            PeriodEnd = budget.PeriodEnd
+        };
+        errorMessage = null;
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        formModel = new();
+        errorMessage = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        errorMessage = null;
+        if (formModel.CategoryId == 0)
+        {
+            errorMessage = "Please select a category.";
+            return;
+        }
+
+        if (formModel.PeriodEnd < formModel.PeriodStart)
+        {
+            errorMessage = "Period end must be on or after period start.";
+            return;
+        }
+
+        bool ok;
+        if (editingId is int id)
+        {
+            ok = await BudgetService.UpdateAsync(userId, new Budget
+            {
+                Id = id,
+                CategoryId = formModel.CategoryId,
+                LimitAmount = formModel.LimitAmount,
+                PeriodStart = formModel.PeriodStart,
+                PeriodEnd = formModel.PeriodEnd
+            });
+        }
+        else
+        {
+            ok = await BudgetService.AddAsync(userId, new Budget
+            {
+                CategoryId = formModel.CategoryId,
+                LimitAmount = formModel.LimitAmount,
+                PeriodStart = formModel.PeriodStart,
+                PeriodEnd = formModel.PeriodEnd
+            });
+        }
+
+        if (!ok)
+        {
+            errorMessage = "That category is unavailable, or a budget for this category already covers this exact period.";
+            return;
+        }
+
+        CancelEdit();
+        await ReloadAsync();
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        await BudgetService.DeleteAsync(userId, id);
+        await ReloadAsync();
+    }
+
+    private sealed class BudgetFormModel
+    {
+        public int CategoryId { get; set; }
+
+        [Range(0.01, 1_000_000_000)]
+        public decimal LimitAmount { get; set; }
+
+        [Required]
+        public DateOnly PeriodStart { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+        [Required]
+        public DateOnly PeriodEnd { get; set; } =
+            new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
+    }
+}
