@@ -13,6 +13,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<RecurringBill> RecurringBills => Set<RecurringBill>();
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
+    public DbSet<SavingsContribution> SavingsContributions => Set<SavingsContribution>();
     public DbSet<FinancialScenario> FinancialScenarios => Set<FinancialScenario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -116,7 +117,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.Property(g => g.Name).IsRequired().HasMaxLength(100);
             entity.Property(g => g.TargetAmount).HasPrecision(18, 2);
-            entity.Property(g => g.CurrentAmount).HasPrecision(18, 2);
 
             entity.HasOne(g => g.User)
                 .WithMany(u => u.SavingsGoals)
@@ -124,6 +124,22 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(g => g.UserId);
+        });
+
+        // ----- SavingsContribution -----
+        // Progress (FR-15) and the projected completion date (FR-16) are both derived from
+        // these records rather than a single mutable running total, so there's an actual
+        // contribution history to compute a rate from.
+        modelBuilder.Entity<SavingsContribution>(entity =>
+        {
+            entity.Property(c => c.Amount).HasPrecision(18, 2);
+
+            entity.HasOne(c => c.SavingsGoal)
+                .WithMany(g => g.Contributions)
+                .HasForeignKey(c => c.SavingsGoalId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(c => new { c.SavingsGoalId, c.Date });
         });
 
         // ----- FinancialScenario -----

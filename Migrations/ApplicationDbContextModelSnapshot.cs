@@ -271,15 +271,34 @@ namespace BudgetPlanner.Migrations
                     b.ToTable("RecurringBills");
                 });
 
-            modelBuilder.Entity("BudgetPlanner.Models.SavingsGoal", b =>
+            modelBuilder.Entity("BudgetPlanner.Models.SavingsContribution", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<decimal>("CurrentAmount")
+                    b.Property<decimal>("Amount")
                         .HasPrecision(18, 2)
                         .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SavingsGoalId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SavingsGoalId", "Date");
+
+                    b.ToTable("SavingsContributions");
+                });
+
+            modelBuilder.Entity("BudgetPlanner.Models.SavingsGoal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateOnly>("Deadline")
                         .HasColumnType("TEXT");
@@ -450,6 +469,17 @@ namespace BudgetPlanner.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BudgetPlanner.Models.SavingsContribution", b =>
+                {
+                    b.HasOne("BudgetPlanner.Models.SavingsGoal", "SavingsGoal")
+                        .WithMany("Contributions")
+                        .HasForeignKey("SavingsGoalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SavingsGoal");
+                });
+
             modelBuilder.Entity("BudgetPlanner.Models.SavingsGoal", b =>
                 {
                     b.HasOne("BudgetPlanner.Models.ApplicationUser", "User")
@@ -510,6 +540,11 @@ namespace BudgetPlanner.Migrations
                     b.Navigation("Budgets");
 
                     b.Navigation("Expenses");
+                });
+
+            modelBuilder.Entity("BudgetPlanner.Models.SavingsGoal", b =>
+                {
+                    b.Navigation("Contributions");
                 });
 #pragma warning restore 612, 618
         }

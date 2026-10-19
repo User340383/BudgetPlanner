@@ -1,0 +1,316 @@
+@page "/savings-goals"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject SavingsGoalService GoalService
+
+<PageTitle>Savings Goals</PageTitle>
+
+<h1>Savings Goals</h1>
+
+@if (errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+<EditForm Model="formModel" OnValidSubmit="SaveGoalAsync" class="row g-2 mb-4 align-items-end">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" />
+    <div class="col-auto">
+        <label class="form-label">Name</label>
+        <InputText @bind-Value="formModel.Name" class="form-control" placeholder="e.g. Emergency fund" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Target amount</label>
+        <InputNumber @bind-Value="formModel.TargetAmount" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Deadline</label>
+        <InputDate @bind-Value="formModel.Deadline" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Priority</label>
+        <InputNumber @bind-Value="formModel.Priority" class="form-control" style="max-width: 6rem;" min="1" title="Lower number = higher priority (1 = highest)" />
+        <ValidationMessage For="() => formModel.Priority" class="text-danger" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">@(editingId is null ? "Add" : "Save")</button>
+        @if (editingId is not null)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="CancelEditGoal">Cancel</button>
+        }
+    </div>
+</EditForm>
+
+@if (statuses is null)
+{
+    <p>Loading...</p>
+}
+else if (statuses.Count == 0)
+{
+    <p>No savings goals yet.</p>
+}
+else
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Target</th>
+                <th>Saved</th>
+                <th style="min-width: 10rem;">Progress</th>
+                <th>Deadline</th>
+                <th>Projected completion</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var status in statuses)
+        {
+            var goal = status.Goal;
+            var barWidth = Math.Min(100, Math.Max(0, status.ProgressPercent));
+            var barClass = status.IsComplete ? "bg-success" : status.IsOverdue ? "bg-danger" : "bg-primary";
+
+            <tr>
+                <td>@goal.Name</td>
+                <td>@goal.TargetAmount.ToString("C")</td>
+                <td>@status.CurrentAmount.ToString("C")</td>
+                <td>
+                    <div class="progress" role="progressbar" aria-valuenow="@status.ProgressPercent" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar @barClass" style="width: @barWidth.ToString("0")%">@status.ProgressPercent.ToString("0")%</div>
+                    </div>
+                </td>
+                <td>@goal.Deadline.ToString("MMM d, yyyy")</td>
+                <td>
+                    @if (status.IsComplete)
+                    {
+                        @:Reached
+                    }
+                    else
+                    {
+                        @(status.ProjectedCompletionDate?.ToString("MMM d, yyyy") ?? "Not enough history yet")
+                    }
+                </td>
+                <td>
+                    @if (status.IsComplete)
+                    {
+                        <span class="badge bg-success">Goal reached</span>
+                    }
+                    else if (status.IsOverdue)
+                    {
+                        <span class="badge bg-danger">Overdue</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-primary">In progress</span>
+                    }
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => SelectGoalAsync(goal.Id)">Contributions</button>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEditGoal(goal)">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteGoalAsync(goal.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@if (selectedGoalId is int selectedId)
+{
+    var selectedGoal = statuses?.FirstOrDefault(s => s.Goal.Id == selectedId)?.Goal;
+    <h2 class="h4 mt-4">Contributions @(selectedGoal is not null ? $"- {selectedGoal.Name}" : "")</h2>
+
+    <EditForm Model="contributionForm" OnValidSubmit="AddContributionAsync" class="row g-2 mb-3 align-items-end">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" />
+        <div class="col-auto">
+            <label class="form-label">Amount</label>
+            <InputNumber @bind-Value="contributionForm.Amount" class="form-control" />
+        </div>
+        <div class="col-auto">
+            <label class="form-label">Date</label>
+            <InputDate @bind-Value="contributionForm.Date" class="form-control" />
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Add contribution</button>
+        </div>
+    </EditForm>
+
+    @if (contributions is null)
+    {
+        <p>Loading...</p>
+    }
+    else if (contributions.Count == 0)
+    {
+        <p>No contributions logged yet.</p>
+    }
+    else
+    {
+        <table class="table table-sm">
+            <thead><tr><th>Date</th><th>Amount</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var contribution in contributions)
+            {
+                <tr>
+                    <td>@contribution.Date.ToString("MMM d, yyyy")</td>
+                    <td>@contribution.Amount.ToString("C")</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteContributionAsync(contribution.Id)">Delete</button>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private List<SavingsGoalStatus>? statuses;
+    private GoalFormModel formModel = new();
+    private int? editingId;
+    private string? errorMessage;
+
+    private int? selectedGoalId;
+    private List<SavingsContribution>? contributions;
+    private ContributionFormModel contributionForm = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await ReloadGoalsAsync();
+    }
+
+    private async Task ReloadGoalsAsync()
+    {
+        statuses = await GoalService.GetStatusesForUserAsync(userId);
+    }
+
+    private void StartEditGoal(SavingsGoal goal)
+    {
+        editingId = goal.Id;
+        formModel = new GoalFormModel
+        {
+            Name = goal.Name,
+            TargetAmount = goal.TargetAmount,
+            Deadline = goal.Deadline,
+            Priority = goal.Priority
+        };
+        errorMessage = null;
+    }
+
+    private void CancelEditGoal()
+    {
+        editingId = null;
+        formModel = new();
+        errorMessage = null;
+    }
+
+    private async Task SaveGoalAsync()
+    {
+        errorMessage = null;
+        if (editingId is int id)
+        {
+            await GoalService.UpdateAsync(userId, new SavingsGoal
+            {
+                Id = id,
+                Name = formModel.Name,
+                TargetAmount = formModel.TargetAmount,
+                Deadline = formModel.Deadline,
+                Priority = formModel.Priority
+            });
+        }
+        else
+        {
+            await GoalService.AddAsync(new SavingsGoal
+            {
+                UserId = userId,
+                Name = formModel.Name,
+                TargetAmount = formModel.TargetAmount,
+                Deadline = formModel.Deadline,
+                Priority = formModel.Priority
+            });
+        }
+
+        CancelEditGoal();
+        await ReloadGoalsAsync();
+    }
+
+    private async Task DeleteGoalAsync(int id)
+    {
+        await GoalService.DeleteAsync(userId, id);
+        if (selectedGoalId == id)
+        {
+            selectedGoalId = null;
+            contributions = null;
+        }
+
+        await ReloadGoalsAsync();
+    }
+
+    private async Task SelectGoalAsync(int goalId)
+    {
+        selectedGoalId = goalId;
+        contributionForm = new();
+        await ReloadContributionsAsync();
+    }
+
+    private async Task ReloadContributionsAsync()
+    {
+        if (selectedGoalId is int id)
+        {
+            contributions = await GoalService.GetContributionsAsync(userId, id);
+        }
+    }
+
+    private async Task AddContributionAsync()
+    {
+        if (selectedGoalId is not int id)
+        {
+            return;
+        }
+
+        await GoalService.AddContributionAsync(userId, id, contributionForm.Amount, contributionForm.Date);
+        contributionForm = new();
+        await ReloadContributionsAsync();
+        await ReloadGoalsAsync();
+    }
+
+    private async Task DeleteContributionAsync(int contributionId)
+    {
+        await GoalService.DeleteContributionAsync(userId, contributionId);
+        await ReloadContributionsAsync();
+        await ReloadGoalsAsync();
+    }
+
+    private sealed class GoalFormModel
+    {
+        [Required]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+
+        [Range(0.01, 1_000_000_000)]
+        public decimal TargetAmount { get; set; }
+
+        [Required]
+        public DateOnly Deadline { get; set; } = DateOnly.FromDateTime(DateTime.Today.AddMonths(6));
+
+        [Range(1, 1000)]
+        public int Priority { get; set; } = 1;
+    }
+
+    private sealed class ContributionFormModel
+    {
+        [Range(0.01, 1_000_000_000)]
+        public decimal Amount { get; set; }
+
+        [Required]
+        public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    }
+}
