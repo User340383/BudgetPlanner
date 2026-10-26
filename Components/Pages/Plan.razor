@@ -1,0 +1,144 @@
+@page "/plan"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject PlanningService PlanningService
+
+<PageTitle>Financial Plan</PageTitle>
+
+<h1>Financial Plan</h1>
+<p class="text-muted">
+    A recommended plan for the selected period: required bills and essential expenses first,
+    then savings goals by priority, then discretionary budget categories.
+</p>
+
+<div class="row mb-3 g-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">From</label>
+        <InputDate @bind-Value="periodStart" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">To</label>
+        <InputDate @bind-Value="periodEnd" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary" @onclick="GenerateAsync">Generate plan</button>
+    </div>
+</div>
+
+@if (plan is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    @if (plan.Warnings.Count > 0)
+    {
+        <div class="alert alert-warning">
+            <strong>Shortfalls found:</strong>
+            <ul class="mb-0">
+                @foreach (var warning in plan.Warnings)
+                {
+                    <li>@warning</li>
+                }
+            </ul>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-success">This plan fully covers your required obligations, savings goals, and budgeted categories.</div>
+    }
+
+    <h2 class="h4">Required Obligations</h2>
+    <table class="table table-sm w-auto">
+        <tbody>
+            <tr><th>Available income</th><td>@plan.AvailableIncome.ToString("C")</td></tr>
+            <tr><th>Recurring bills due</th><td>@plan.RequiredBills.ToString("C")</td></tr>
+            <tr><th>Essential expenses</th><td>@plan.RequiredEssentialExpenses.ToString("C")</td></tr>
+            <tr><th>Total required</th><td>@plan.TotalRequiredExpenses.ToString("C")</td></tr>
+            <tr class="@(plan.HasIncomeShortfall ? "table-danger" : "table-success")">
+                <th>Remaining after required</th>
+                <td>@plan.RemainingAfterRequired.ToString("C")</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2 class="h4 mt-4">Savings Goals</h2>
+    @if (plan.SavingsAllocations.Count == 0)
+    {
+        <p>No active savings goals for this period.</p>
+    }
+    else
+    {
+        <table class="table table-sm">
+            <thead><tr><th>Goal</th><th>Priority</th><th>Needed this period</th><th>Recommended</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var allocation in plan.SavingsAllocations)
+            {
+                <tr class="@(allocation.IsShortfall ? "table-warning" : "")">
+                    <td>@allocation.Goal.Name</td>
+                    <td>@allocation.Goal.Priority</td>
+                    <td>@allocation.NeededForOnTime.ToString("C")</td>
+                    <td>@allocation.RecommendedContribution.ToString("C")</td>
+                    <td>@(allocation.IsShortfall ? "Shortfall" : "")</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr><th>Total allocated</th><td></td><td></td><td>@plan.TotalSavingsAllocated.ToString("C")</td><td></td></tr>
+            </tfoot>
+        </table>
+    }
+
+    <p><strong>Remaining after savings: @plan.RemainingAfterSavings.ToString("C")</strong></p>
+
+    <h2 class="h4 mt-4">Discretionary Budget Categories</h2>
+    @if (plan.BudgetAllocations.Count == 0)
+    {
+        <p>No budgets cover this period.</p>
+    }
+    else
+    {
+        <table class="table table-sm">
+            <thead><tr><th>Category</th><th>Limit</th><th>Recommended</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var allocation in plan.BudgetAllocations)
+            {
+                <tr class="@(allocation.IsShortfall ? "table-warning" : "")">
+                    <td>@allocation.Budget.Category?.Name</td>
+                    <td>@allocation.Budget.LimitAmount.ToString("C")</td>
+                    <td>@allocation.RecommendedAmount.ToString("C")</td>
+                    <td>@(allocation.IsShortfall ? "Scaled down" : "")</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr><th>Total allocated</th><td></td><td>@plan.TotalBudgetAllocated.ToString("C")</td><td></td></tr>
+            </tfoot>
+        </table>
+    }
+
+    <p><strong>Unallocated (free to spend or save further): @plan.UnallocatedDiscretionary.ToString("C")</strong></p>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly periodEnd = new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
+    private FinancialPlan? plan;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await GenerateAsync();
+    }
+
+    private async Task GenerateAsync()
+    {
+        plan = await PlanningService.GeneratePlanAsync(userId, periodStart, periodEnd);
+    }
+}

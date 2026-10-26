@@ -70,4 +70,14 @@ public class ExpenseService(IDbContextFactory<ApplicationDbContext> dbFactory)
             .Where(e => e.UserId == userId && e.Date >= start && e.Date <= end)
             .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
     }
+
+    // FR-18: the planning engine needs essential expenses isolated from discretionary ones to
+    // treat them as a required obligation, the same way recurring bills are.
+    public async Task<decimal> GetTotalAsync(int userId, DateOnly start, DateOnly end, bool isEssential, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Expenses
+            .Where(e => e.UserId == userId && e.Date >= start && e.Date <= end && e.IsEssential == isEssential)
+            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
+    }
 }
