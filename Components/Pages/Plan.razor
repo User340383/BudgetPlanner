@@ -9,7 +9,9 @@
 <h1>Financial Plan</h1>
 <p class="text-muted">
     A recommended plan for the selected period: required bills and essential expenses first,
-    then savings goals by priority, then discretionary budget categories.
+    then savings goals by priority, then discretionary budget categories. You can type your own
+    amount into any "Amount" cell below and click "Apply adjustments" to see how that changes
+    the rest of the plan.
 </p>
 
 <div class="row mb-3 g-2 align-items-end">
@@ -63,6 +65,11 @@ else
         </tbody>
     </table>
 
+    <div class="my-3">
+        <button class="btn btn-outline-primary" @onclick="ApplyAdjustmentsAsync">Apply adjustments</button>
+        <button class="btn btn-outline-secondary" @onclick="ResetAdjustmentsAsync">Reset to recommended</button>
+    </div>
+
     <h2 class="h4 mt-4">Savings Goals</h2>
     @if (plan.SavingsAllocations.Count == 0)
     {
@@ -71,7 +78,7 @@ else
     else
     {
         <table class="table table-sm">
-            <thead><tr><th>Goal</th><th>Priority</th><th>Needed this period</th><th>Recommended</th><th></th></tr></thead>
+            <thead><tr><th>Goal</th><th>Priority</th><th>Needed this period</th><th style="width: 9rem;">Amount</th><th></th></tr></thead>
             <tbody>
             @foreach (var allocation in plan.SavingsAllocations)
             {
@@ -79,8 +86,21 @@ else
                     <td>@allocation.Goal.Name</td>
                     <td>@allocation.Goal.Priority</td>
                     <td>@allocation.NeededForOnTime.ToString("C")</td>
-                    <td>@allocation.RecommendedContribution.ToString("C")</td>
-                    <td>@(allocation.IsShortfall ? "Shortfall" : "")</td>
+                    <td>
+                        <input type="number" step="1" min="0" class="form-control form-control-sm"
+                               value="@savingsInputs[allocation.Goal.Id]"
+                               @onchange="e => OnSavingsInputChanged(allocation.Goal.Id, e.Value)" />
+                    </td>
+                    <td>
+                        @if (allocation.IsShortfall)
+                        {
+                            <span class="badge bg-warning text-dark">Shortfall</span>
+                        }
+                        @if (allocation.IsOverridden)
+                        {
+                            <span class="badge bg-info text-dark">Adjusted</span>
+                        }
+                    </td>
                 </tr>
             }
             </tbody>
@@ -100,15 +120,28 @@ else
     else
     {
         <table class="table table-sm">
-            <thead><tr><th>Category</th><th>Limit</th><th>Recommended</th><th></th></tr></thead>
+            <thead><tr><th>Category</th><th>Limit</th><th style="width: 9rem;">Amount</th><th></th></tr></thead>
             <tbody>
             @foreach (var allocation in plan.BudgetAllocations)
             {
                 <tr class="@(allocation.IsShortfall ? "table-warning" : "")">
                     <td>@allocation.Budget.Category?.Name</td>
                     <td>@allocation.Budget.LimitAmount.ToString("C")</td>
-                    <td>@allocation.RecommendedAmount.ToString("C")</td>
-                    <td>@(allocation.IsShortfall ? "Scaled down" : "")</td>
+                    <td>
+                        <input type="number" step="1" min="0" class="form-control form-control-sm"
+                               value="@budgetInputs[allocation.Budget.Id]"
+                               @onchange="e => OnBudgetInputChanged(allocation.Budget.Id, e.Value)" />
+                    </td>
+                    <td>
+                        @if (allocation.IsShortfall)
+                        {
+                            <span class="badge bg-warning text-dark">Scaled down</span>
+                        }
+                        @if (allocation.IsOverridden)
+                        {
+                            <span class="badge bg-info text-dark">Adjusted</span>
+                        }
+                    </td>
                 </tr>
             }
             </tbody>
@@ -129,6 +162,15 @@ else
     private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateOnly periodEnd = new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
     private FinancialPlan? plan;
+    private Dictionary<int, decimal> savingsInputs = new();
+    private Dictionary<int, decimal> budgetInputs = new();
+
+    // Only ids the user has actually typed a new value into get sent as overrides - otherwise
+    // every row (pre-filled with its recommended amount) would look "overridden" the moment
+    // Apply is clicked, even untouched ones, which would wrongly suppress their shortfall
+    // warnings.
+    private readonly HashSet<int> touchedSavingsGoalIds = new();
+    private readonly HashSet<int> touchedBudgetIds = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -137,8 +179,67 @@ else
         await GenerateAsync();
     }
 
+    // Fresh, un-adjusted plan for the currently-selected period (also used on first load and
+    // whenever the period itself changes, since a different period makes any prior adjustments
+    // meaningless).
     private async Task GenerateAsync()
     {
+        touchedSavingsGoalIds.Clear();
+        touchedBudgetIds.Clear();
         plan = await PlanningService.GeneratePlanAsync(userId, periodStart, periodEnd);
+        SyncInputsFromPlan();
+    }
+
+    // Week 9: re-run the engine using the amounts the user actually edited as overrides, so they
+    // can see how manually adjusting one allocation changes the rest of the plan (and get warned
+    // if their adjustments don't add up).
+    private async Task ApplyAdjustmentsAsync()
+    {
+        var savingsOverrides = savingsInputs
+            .Where(kv => touchedSavingsGoalIds.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        var budgetOverrides = budgetInputs
+            .Where(kv => touchedBudgetIds.Contains(kv.Key))
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+
+        plan = await PlanningService.GeneratePlanAsync(userId, periodStart, periodEnd, savingsOverrides, budgetOverrides);
+        SyncInputsFromPlan();
+    }
+
+    private async Task ResetAdjustmentsAsync()
+    {
+        touchedSavingsGoalIds.Clear();
+        touchedBudgetIds.Clear();
+        plan = await PlanningService.GeneratePlanAsync(userId, periodStart, periodEnd);
+        SyncInputsFromPlan();
+    }
+
+    private void OnSavingsInputChanged(int goalId, object? value)
+    {
+        if (decimal.TryParse(value?.ToString(), out var amount))
+        {
+            savingsInputs[goalId] = amount;
+            touchedSavingsGoalIds.Add(goalId);
+        }
+    }
+
+    private void OnBudgetInputChanged(int budgetId, object? value)
+    {
+        if (decimal.TryParse(value?.ToString(), out var amount))
+        {
+            budgetInputs[budgetId] = amount;
+            touchedBudgetIds.Add(budgetId);
+        }
+    }
+
+    private void SyncInputsFromPlan()
+    {
+        if (plan is null)
+        {
+            return;
+        }
+
+        savingsInputs = plan.SavingsAllocations.ToDictionary(a => a.Goal.Id, a => a.RecommendedContribution);
+        budgetInputs = plan.BudgetAllocations.ToDictionary(a => a.Budget.Id, a => a.RecommendedAmount);
     }
 }

@@ -47,6 +47,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.Property(i => i.Amount).HasPrecision(18, 2);
             entity.Property(i => i.Description).HasMaxLength(250);
+            entity.Property(i => i.Frequency).HasConversion<string>().HasMaxLength(20);
 
             entity.HasOne(i => i.User)
                 .WithMany(u => u.Incomes)
@@ -61,6 +62,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.Property(e => e.Amount).HasPrecision(18, 2);
             entity.Property(e => e.Description).HasMaxLength(250);
+            entity.Property(e => e.Frequency).HasConversion<string>().HasMaxLength(20);
 
             entity.HasOne(e => e.User)
                 .WithMany(u => u.Expenses)

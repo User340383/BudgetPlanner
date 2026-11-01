@@ -122,7 +122,7 @@ else
                 <td>@bill.Amount.ToString("C")</td>
                 <td>@bill.Frequency</td>
                 <td>@bill.DueDate.ToString("MMM d, yyyy")</td>
-                <td>@RecurringBillService.NextOccurrenceOnOrAfter(bill.DueDate, bill.Frequency, DateOnly.FromDateTime(DateTime.Today)).ToString("MMM d, yyyy")</td>
+                <td>@RecurrencePattern.NextOccurrenceOnOrAfter(bill.DueDate, bill.Frequency, DateOnly.FromDateTime(DateTime.Today)).ToString("MMM d, yyyy")</td>
                 <td>
                     <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(bill)">Edit</button>
                     <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(bill.Id)">Delete</button>

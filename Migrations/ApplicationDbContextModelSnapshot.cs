@@ -161,6 +161,10 @@ namespace BudgetPlanner.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Frequency")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsEssential")
                         .HasColumnType("INTEGER");
 
@@ -223,6 +227,10 @@ namespace BudgetPlanner.Migrations
 
                     b.Property<string>("Description")
                         .HasMaxLength(250)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Frequency")
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsRecurring")

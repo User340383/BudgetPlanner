@@ -45,6 +45,7 @@ public class ExpenseService(IDbContextFactory<ApplicationDbContext> dbFactory)
         existing.Date = updated.Date;
         existing.CategoryId = updated.CategoryId;
         existing.IsRecurring = updated.IsRecurring;
+        existing.Frequency = updated.Frequency;
         existing.IsEssential = updated.IsEssential;
         existing.Description = updated.Description;
         await db.SaveChangesAsync(ct);
@@ -62,13 +63,15 @@ public class ExpenseService(IDbContextFactory<ApplicationDbContext> dbFactory)
         }
     }
 
-    // FR-07: totals for expenses over a selected period (inclusive of both endpoints).
+    // FR-06/FR-07: totals for expenses over a selected period (inclusive of both endpoints).
+    // A one-time entry counts only if its own Date falls in the period; a recurring entry's
+    // Date is its anchor occurrence and counts once per occurrence that rolls into the period
+    // (same projection as recurring bills and recurring income).
     public async Task<decimal> GetTotalAsync(int userId, DateOnly start, DateOnly end, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Expenses
-            .Where(e => e.UserId == userId && e.Date >= start && e.Date <= end)
-            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
+        var expenses = await db.Expenses.Where(e => e.UserId == userId).ToListAsync(ct);
+        return expenses.Sum(e => AmountInRange(e, start, end));
     }
 
     // FR-18: the planning engine needs essential expenses isolated from discretionary ones to
@@ -76,8 +79,17 @@ public class ExpenseService(IDbContextFactory<ApplicationDbContext> dbFactory)
     public async Task<decimal> GetTotalAsync(int userId, DateOnly start, DateOnly end, bool isEssential, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Expenses
-            .Where(e => e.UserId == userId && e.Date >= start && e.Date <= end && e.IsEssential == isEssential)
-            .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
+        var expenses = await db.Expenses.Where(e => e.UserId == userId && e.IsEssential == isEssential).ToListAsync(ct);
+        return expenses.Sum(e => AmountInRange(e, start, end));
+    }
+
+    private static decimal AmountInRange(Expense expense, DateOnly start, DateOnly end)
+    {
+        if (expense.IsRecurring && expense.Frequency is BillFrequency frequency)
+        {
+            return RecurrencePattern.OccurrencesInRange(expense.Date, frequency, start, end).Count() * expense.Amount;
+        }
+
+        return expense.Date >= start && expense.Date <= end ? expense.Amount : 0m;
     }
 }

@@ -63,6 +63,18 @@
         <InputCheckbox @bind-Value="formModel.IsRecurring" class="form-check-input" id="expenseIsRecurring" />
         <label class="form-check-label" for="expenseIsRecurring">Recurring</label>
     </div>
+    @if (formModel.IsRecurring)
+    {
+        <div class="col-auto">
+            <label class="form-label">Frequency</label>
+            <InputSelect @bind-Value="formModel.Frequency" class="form-select">
+                @foreach (var frequency in Enum.GetValues<BillFrequency>())
+                {
+                    <option value="@frequency">@frequency</option>
+                }
+            </InputSelect>
+        </div>
+    }
     <div class="col-auto form-check mb-2">
         <InputCheckbox @bind-Value="formModel.IsEssential" class="form-check-input" id="expenseIsEssential" />
         <label class="form-check-label" for="expenseIsEssential">Essential</label>
@@ -109,7 +121,7 @@ else
                 <td>@expense.Date.ToString("MMM d, yyyy")</td>
                 <td>@expense.Amount.ToString("C")</td>
                 <td>@expense.Category?.Name</td>
-                <td>@(expense.IsRecurring ? "Yes" : "No")</td>
+                <td>@(expense.IsRecurring ? $"Yes ({expense.Frequency})" : "No")</td>
                 <td>@(expense.IsEssential ? "Yes" : "No")</td>
                 <td>@expense.Description</td>
                 <td>
@@ -164,6 +176,7 @@ else
             Date = expense.Date,
             CategoryId = expense.CategoryId,
             IsRecurring = expense.IsRecurring,
+            Frequency = expense.Frequency ?? BillFrequency.Monthly,
             IsEssential = expense.IsEssential,
             Description = expense.Description
         };
@@ -196,6 +209,7 @@ else
                 Date = formModel.Date,
                 CategoryId = formModel.CategoryId,
                 IsRecurring = formModel.IsRecurring,
+                Frequency = formModel.IsRecurring ? formModel.Frequency : null,
                 IsEssential = formModel.IsEssential,
                 Description = formModel.Description
             });
@@ -208,6 +222,7 @@ else
                 Date = formModel.Date,
                 CategoryId = formModel.CategoryId,
                 IsRecurring = formModel.IsRecurring,
+                Frequency = formModel.IsRecurring ? formModel.Frequency : null,
                 IsEssential = formModel.IsEssential,
                 Description = formModel.Description
             });
@@ -240,6 +255,8 @@ else
         public int CategoryId { get; set; }
 
         public bool IsRecurring { get; set; }
+
+        public BillFrequency Frequency { get; set; } = BillFrequency.Monthly;
 
         public bool IsEssential { get; set; }
 

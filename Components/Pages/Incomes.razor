@@ -37,6 +37,18 @@
         <InputCheckbox @bind-Value="formModel.IsRecurring" class="form-check-input" id="incomeIsRecurring" />
         <label class="form-check-label" for="incomeIsRecurring">Recurring</label>
     </div>
+    @if (formModel.IsRecurring)
+    {
+        <div class="col-auto">
+            <label class="form-label">Frequency</label>
+            <InputSelect @bind-Value="formModel.Frequency" class="form-select">
+                @foreach (var frequency in Enum.GetValues<BillFrequency>())
+                {
+                    <option value="@frequency">@frequency</option>
+                }
+            </InputSelect>
+        </div>
+    }
     <div class="col">
         <label class="form-label">Description</label>
         <InputText @bind-Value="formModel.Description" class="form-control" placeholder="Optional" />
@@ -76,7 +88,7 @@ else
             <tr>
                 <td>@income.Date.ToString("MMM d, yyyy")</td>
                 <td>@income.Amount.ToString("C")</td>
-                <td>@(income.IsRecurring ? "Yes" : "No")</td>
+                <td>@(income.IsRecurring ? $"Yes ({income.Frequency})" : "No")</td>
                 <td>@income.Description</td>
                 <td>
                     <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(income)">Edit</button>
@@ -126,6 +138,7 @@ else
             Amount = income.Amount,
             Date = income.Date,
             IsRecurring = income.IsRecurring,
+            Frequency = income.Frequency ?? BillFrequency.Monthly,
             Description = income.Description
         };
     }
@@ -146,6 +159,7 @@ else
                 Amount = formModel.Amount,
                 Date = formModel.Date,
                 IsRecurring = formModel.IsRecurring,
+                Frequency = formModel.IsRecurring ? formModel.Frequency : null,
                 Description = formModel.Description
             });
         }
@@ -157,6 +171,7 @@ else
                 Amount = formModel.Amount,
                 Date = formModel.Date,
                 IsRecurring = formModel.IsRecurring,
+                Frequency = formModel.IsRecurring ? formModel.Frequency : null,
                 Description = formModel.Description
             });
         }
@@ -180,6 +195,8 @@ else
         public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
 
         public bool IsRecurring { get; set; }
+
+        public BillFrequency Frequency { get; set; } = BillFrequency.Monthly;
 
         [StringLength(250)]
         public string? Description { get; set; }

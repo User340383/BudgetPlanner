@@ -56,7 +56,7 @@ public class RecurringBillService(IDbContextFactory<ApplicationDbContext> dbFact
         var cutoff = asOf.AddDays(withinDays);
 
         return bills
-            .Select(b => new UpcomingBill(b, NextOccurrenceOnOrAfter(b.DueDate, b.Frequency, asOf)))
+            .Select(b => new UpcomingBill(b, RecurrencePattern.NextOccurrenceOnOrAfter(b.DueDate, b.Frequency, asOf)))
             .Where(u => u.NextDueDate <= cutoff)
             .OrderBy(u => u.NextDueDate)
             .ToList();
@@ -68,37 +68,6 @@ public class RecurringBillService(IDbContextFactory<ApplicationDbContext> dbFact
     public async Task<decimal> GetTotalDueInPeriodAsync(int userId, DateOnly start, DateOnly end, CancellationToken ct = default)
     {
         var bills = await GetForUserAsync(userId, ct);
-        return bills.Sum(b => OccurrencesInRange(b.DueDate, b.Frequency, start, end).Count() * b.Amount);
+        return bills.Sum(b => RecurrencePattern.OccurrencesInRange(b.DueDate, b.Frequency, start, end).Count() * b.Amount);
     }
-
-    public static DateOnly NextOccurrenceOnOrAfter(DateOnly anchor, BillFrequency frequency, DateOnly onOrAfter)
-    {
-        var next = anchor;
-        while (next < onOrAfter)
-        {
-            next = Advance(next, frequency);
-        }
-
-        return next;
-    }
-
-    public static IEnumerable<DateOnly> OccurrencesInRange(DateOnly anchor, BillFrequency frequency, DateOnly start, DateOnly end)
-    {
-        var date = NextOccurrenceOnOrAfter(anchor, frequency, start);
-        while (date <= end)
-        {
-            yield return date;
-            date = Advance(date, frequency);
-        }
-    }
-
-    private static DateOnly Advance(DateOnly date, BillFrequency frequency) => frequency switch
-    {
-        BillFrequency.Weekly => date.AddDays(7),
-        BillFrequency.BiWeekly => date.AddDays(14),
-        BillFrequency.Monthly => date.AddMonths(1),
-        BillFrequency.Quarterly => date.AddMonths(3),
-        BillFrequency.Yearly => date.AddYears(1),
-        _ => throw new ArgumentOutOfRangeException(nameof(frequency), frequency, null)
-    };
 }

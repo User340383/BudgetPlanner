@@ -31,6 +31,7 @@ public class IncomeService(IDbContextFactory<ApplicationDbContext> dbFactory)
         existing.Amount = updated.Amount;
         existing.Date = updated.Date;
         existing.IsRecurring = updated.IsRecurring;
+        existing.Frequency = updated.Frequency;
         existing.Description = updated.Description;
         await db.SaveChangesAsync(ct);
         return true;
@@ -47,12 +48,24 @@ public class IncomeService(IDbContextFactory<ApplicationDbContext> dbFactory)
         }
     }
 
-    // FR-07: totals for income over a selected period (inclusive of both endpoints).
+    // FR-06/FR-07: totals for income over a selected period (inclusive of both endpoints).
+    // A one-time entry counts only if its own Date falls in the period. A recurring entry's
+    // Date is its anchor occurrence - it counts once for every occurrence that rolls into the
+    // period, the same projection RecurringBillService already uses for bills, so a recurring
+    // paycheck logged once keeps showing up in future periods without being re-entered.
     public async Task<decimal> GetTotalAsync(int userId, DateOnly start, DateOnly end, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Incomes
-            .Where(i => i.UserId == userId && i.Date >= start && i.Date <= end)
-            .SumAsync(i => (decimal?)i.Amount, ct) ?? 0m;
+        var incomes = await db.Incomes.Where(i => i.UserId == userId).ToListAsync(ct);
+
+        return incomes.Sum(income =>
+        {
+            if (income.IsRecurring && income.Frequency is BillFrequency frequency)
+            {
+                return RecurrencePattern.OccurrencesInRange(income.Date, frequency, start, end).Count() * income.Amount;
+            }
+
+            return income.Date >= start && income.Date <= end ? income.Amount : 0m;
+        });
     }
 }
