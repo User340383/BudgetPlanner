@@ -21,7 +21,9 @@ public record FinancialPlan(
     List<BudgetAllocation> BudgetAllocations,
     decimal TotalBudgetAllocated,
     decimal UnallocatedDiscretionary,
-    List<string> Warnings);
+    List<string> Warnings,
+    decimal IncomeAdjustmentApplied,
+    decimal ExpenseAdjustmentApplied);
 
 // FR-17 through FR-20: generates a recommended monthly plan from the user's stored financial
 // data (income, bills, essential expenses, budgets, savings goals) without persisting
@@ -35,6 +37,12 @@ public record FinancialPlan(
 // (what the UI uses to let a user adjust the generated plan directly) while the engine still
 // recomputes every downstream total and warning against those adjusted numbers, so an
 // over-allocation is caught and flagged rather than silently producing an inconsistent plan.
+//
+// Week 10 (What-If Scenario Analysis) adds incomeAdjustment/expenseAdjustment: a hypothetical
+// dollar delta applied on top of the real computed income/required-expense figures before the
+// rest of the algorithm runs (FR-22). Nothing about *how* a scenario plan is built differs from
+// a real one - it reuses every rule (prioritization, shortfall detection, conflicting goals) -
+// only the starting numbers differ, and real Income/Expense records are never touched (FR-21).
 public class PlanningService(
     IncomeService incomeService,
     ExpenseService expenseService,
@@ -48,18 +56,21 @@ public class PlanningService(
         DateOnly periodEnd,
         IReadOnlyDictionary<int, decimal>? savingsOverrides = null,
         IReadOnlyDictionary<int, decimal>? budgetOverrides = null,
+        decimal incomeAdjustment = 0m,
+        decimal expenseAdjustment = 0m,
         CancellationToken ct = default)
     {
         var warnings = new List<string>();
 
-        // Step 1: available income for the period (FR-17).
-        var availableIncome = await incomeService.GetTotalAsync(userId, periodStart, periodEnd, ct);
+        // Step 1: available income for the period (FR-17), plus any what-if income adjustment.
+        var availableIncome = await incomeService.GetTotalAsync(userId, periodStart, periodEnd, ct) + incomeAdjustment;
 
         // Step 2: required obligations - recurring bills plus expenses already marked essential
-        // (FR-18: required obligations are prioritized ahead of discretionary spending).
+        // (FR-18: required obligations are prioritized ahead of discretionary spending) - plus
+        // any what-if expense adjustment.
         var requiredBills = await billService.GetTotalDueInPeriodAsync(userId, periodStart, periodEnd, ct);
         var requiredEssentialExpenses = await expenseService.GetTotalAsync(userId, periodStart, periodEnd, isEssential: true, ct);
-        var totalRequired = requiredBills + requiredEssentialExpenses;
+        var totalRequired = requiredBills + requiredEssentialExpenses + expenseAdjustment;
 
         // Step 3: what's left after required obligations.
         var remainingAfterRequired = availableIncome - totalRequired;
@@ -193,6 +204,8 @@ public class PlanningService(
             budgetAllocations,
             totalBudgetAllocated,
             unallocatedDiscretionary,
-            warnings);
+            warnings,
+            incomeAdjustment,
+            expenseAdjustment);
     }
 }

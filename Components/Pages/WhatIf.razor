@@ -1,0 +1,283 @@
+@page "/what-if"
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject FinancialScenarioService ScenarioService
+@inject PlanningService PlanningService
+
+<PageTitle>What-If Scenarios</PageTitle>
+
+<h1>What-If Scenarios</h1>
+<p class="text-muted">
+    Create a hypothetical change to your income or required expenses and compare the resulting
+    plan against your current one, without changing any of your real financial data.
+</p>
+
+<EditForm Model="formModel" OnValidSubmit="SaveScenarioAsync" class="row g-2 mb-4 align-items-end">
+    <DataAnnotationsValidator />
+    <ValidationSummary class="text-danger" />
+    <div class="col-auto">
+        <label class="form-label">Name</label>
+        <InputText @bind-Value="formModel.Name" class="form-control" placeholder="e.g. If I get a raise" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Description</label>
+        <InputText @bind-Value="formModel.Description" class="form-control" placeholder="Optional" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Income change</label>
+        <InputNumber @bind-Value="formModel.IncomeAdjustment" class="form-control" title="Positive to add income, negative to reduce it" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Expense change</label>
+        <InputNumber @bind-Value="formModel.ExpenseAdjustment" class="form-control" title="Positive to add a required expense, negative to remove one" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">@(editingId is null ? "Add scenario" : "Save")</button>
+        @if (editingId is not null)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="CancelEdit">Cancel</button>
+        }
+    </div>
+</EditForm>
+
+@if (scenarios is null)
+{
+    <p>Loading...</p>
+}
+else if (scenarios.Count == 0)
+{
+    <p>No what-if scenarios yet.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead><tr><th>Name</th><th>Description</th><th>Income change</th><th>Expense change</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var scenario in scenarios)
+        {
+            <tr class="@(selectedScenarioId == scenario.Id ? "table-active" : "")">
+                <td>@scenario.Name</td>
+                <td>@scenario.Description</td>
+                <td>@scenario.IncomeAdjustment.ToString("C")</td>
+                <td>@scenario.ExpenseAdjustment.ToString("C")</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-success" @onclick="() => SelectScenarioAsync(scenario.Id)">Compare</button>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(scenario)">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteScenarioAsync(scenario.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@if (selectedScenarioId is not null)
+{
+    <h2 class="h4 mt-4">Compare</h2>
+    <div class="row mb-3 g-2 align-items-end">
+        <div class="col-auto">
+            <label class="form-label">From</label>
+            <InputDate @bind-Value="periodStart" @bind-Value:after="CompareAsync" class="form-control" />
+        </div>
+        <div class="col-auto">
+            <label class="form-label">To</label>
+            <InputDate @bind-Value="periodEnd" @bind-Value:after="CompareAsync" class="form-control" />
+        </div>
+    </div>
+
+    @if (currentPlan is not null && scenarioPlan is not null)
+    {
+        <table class="table table-sm w-auto">
+            <thead>
+                <tr><th></th><th>Current Plan</th><th>Scenario: @selectedScenarioName</th></tr>
+            </thead>
+            <tbody>
+                <tr><th>Available income</th><td>@currentPlan.AvailableIncome.ToString("C")</td><td>@scenarioPlan.AvailableIncome.ToString("C")</td></tr>
+                <tr><th>Total required</th><td>@currentPlan.TotalRequiredExpenses.ToString("C")</td><td>@scenarioPlan.TotalRequiredExpenses.ToString("C")</td></tr>
+                <tr>
+                    <th>Remaining after required</th>
+                    <td class="@(currentPlan.HasIncomeShortfall ? "table-danger" : "")">@currentPlan.RemainingAfterRequired.ToString("C")</td>
+                    <td class="@(scenarioPlan.HasIncomeShortfall ? "table-danger" : "")">@scenarioPlan.RemainingAfterRequired.ToString("C")</td>
+                </tr>
+                <tr><th>Total allocated to savings</th><td>@currentPlan.TotalSavingsAllocated.ToString("C")</td><td>@scenarioPlan.TotalSavingsAllocated.ToString("C")</td></tr>
+                <tr><th>Remaining after savings</th><td>@currentPlan.RemainingAfterSavings.ToString("C")</td><td>@scenarioPlan.RemainingAfterSavings.ToString("C")</td></tr>
+                <tr><th>Total allocated to budgets</th><td>@currentPlan.TotalBudgetAllocated.ToString("C")</td><td>@scenarioPlan.TotalBudgetAllocated.ToString("C")</td></tr>
+                <tr><th>Unallocated (free funds)</th><td>@currentPlan.UnallocatedDiscretionary.ToString("C")</td><td>@scenarioPlan.UnallocatedDiscretionary.ToString("C")</td></tr>
+            </tbody>
+        </table>
+
+        <div class="row">
+            <div class="col-md-6">
+                <h3 class="h6">Current plan warnings</h3>
+                @if (currentPlan.Warnings.Count == 0)
+                {
+                    <p class="text-success">None.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var warning in currentPlan.Warnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="col-md-6">
+                <h3 class="h6">Scenario plan warnings</h3>
+                @if (scenarioPlan.Warnings.Count == 0)
+                {
+                    <p class="text-success">None.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var warning in scenarioPlan.Warnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private List<FinancialScenario>? scenarios;
+    private ScenarioFormModel formModel = new();
+    private int? editingId;
+
+    private int? selectedScenarioId;
+    private string? selectedScenarioName;
+    private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly periodEnd = new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
+    private FinancialPlan? currentPlan;
+    private FinancialPlan? scenarioPlan;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await ReloadScenariosAsync();
+    }
+
+    private async Task ReloadScenariosAsync()
+    {
+        scenarios = await ScenarioService.GetForUserAsync(userId);
+    }
+
+    private void StartEdit(FinancialScenario scenario)
+    {
+        editingId = scenario.Id;
+        formModel = new ScenarioFormModel
+        {
+            Name = scenario.Name,
+            Description = scenario.Description,
+            IncomeAdjustment = scenario.IncomeAdjustment,
+            ExpenseAdjustment = scenario.ExpenseAdjustment
+        };
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        formModel = new();
+    }
+
+    private async Task SaveScenarioAsync()
+    {
+        if (editingId is int id)
+        {
+            await ScenarioService.UpdateAsync(userId, new FinancialScenario
+            {
+                Id = id,
+                Name = formModel.Name,
+                Description = formModel.Description ?? "",
+                IncomeAdjustment = formModel.IncomeAdjustment,
+                ExpenseAdjustment = formModel.ExpenseAdjustment
+            });
+        }
+        else
+        {
+            await ScenarioService.AddAsync(new FinancialScenario
+            {
+                UserId = userId,
+                Name = formModel.Name,
+                Description = formModel.Description ?? "",
+                IncomeAdjustment = formModel.IncomeAdjustment,
+                ExpenseAdjustment = formModel.ExpenseAdjustment
+            });
+        }
+
+        CancelEdit();
+        await ReloadScenariosAsync();
+
+        if (selectedScenarioId is not null)
+        {
+            await CompareAsync();
+        }
+    }
+
+    private async Task DeleteScenarioAsync(int id)
+    {
+        await ScenarioService.DeleteAsync(userId, id);
+        if (selectedScenarioId == id)
+        {
+            selectedScenarioId = null;
+            currentPlan = null;
+            scenarioPlan = null;
+        }
+
+        await ReloadScenariosAsync();
+    }
+
+    private async Task SelectScenarioAsync(int scenarioId)
+    {
+        selectedScenarioId = scenarioId;
+        selectedScenarioName = scenarios?.FirstOrDefault(s => s.Id == scenarioId)?.Name;
+        await CompareAsync();
+    }
+
+    // FR-22/FR-23: generate the real plan and the scenario plan for the same period and keep
+    // both so the UI can show them side by side.
+    private async Task CompareAsync()
+    {
+        if (selectedScenarioId is not int id)
+        {
+            return;
+        }
+
+        var scenario = scenarios?.FirstOrDefault(s => s.Id == id);
+        if (scenario is null)
+        {
+            return;
+        }
+
+        selectedScenarioName = scenario.Name;
+        currentPlan = await PlanningService.GeneratePlanAsync(userId, periodStart, periodEnd);
+        scenarioPlan = await PlanningService.GeneratePlanAsync(
+            userId, periodStart, periodEnd,
+            incomeAdjustment: scenario.IncomeAdjustment,
+            expenseAdjustment: scenario.ExpenseAdjustment);
+    }
+
+    private sealed class ScenarioFormModel
+    {
+        [Required]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+
+        [StringLength(500)]
+        public string? Description { get; set; }
+
+        public decimal IncomeAdjustment { get; set; }
+
+        public decimal ExpenseAdjustment { get; set; }
+    }
+}

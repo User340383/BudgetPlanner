@@ -149,6 +149,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.Property(s => s.Name).IsRequired().HasMaxLength(100);
             entity.Property(s => s.Description).HasMaxLength(500);
+            entity.Property(s => s.IncomeAdjustment).HasPrecision(18, 2);
+            entity.Property(s => s.ExpenseAdjustment).HasPrecision(18, 2);
 
             entity.HasOne(s => s.User)
                 .WithMany(u => u.FinancialScenarios)
