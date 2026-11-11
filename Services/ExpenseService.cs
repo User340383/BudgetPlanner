@@ -92,4 +92,24 @@ public class ExpenseService(IDbContextFactory<ApplicationDbContext> dbFactory)
 
         return expense.Date >= start && expense.Date <= end ? expense.Amount : 0m;
     }
+
+    // FR-25: spending broken down by category for the dashboard's "Spending by category" chart,
+    // highest first. Categories with nothing spent in the period are left out rather than shown
+    // as zero-width bars.
+    public async Task<List<(string CategoryName, decimal Total)>> GetTotalsByCategoryAsync(
+        int userId, DateOnly start, DateOnly end, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var expenses = await db.Expenses
+            .Where(e => e.UserId == userId)
+            .Include(e => e.Category)
+            .ToListAsync(ct);
+
+        return expenses
+            .GroupBy(e => e.Category?.Name ?? "Uncategorized")
+            .Select(g => (CategoryName: g.Key, Total: g.Sum(e => AmountInRange(e, start, end))))
+            .Where(x => x.Total > 0)
+            .OrderByDescending(x => x.Total)
+            .ToList();
+    }
 }

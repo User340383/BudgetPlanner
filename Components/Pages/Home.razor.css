@@ -1,0 +1,215 @@
+.viz-root {
+    color-scheme: light;
+    --surface-1: #fcfcfb;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #898781;
+    --gridline: #e1e0d9;
+    --series-1: #2a78d6;
+    /* Fill colors (large elements / contrast relief available) - the documented status steps. */
+    --status-good-fill: #0ca30c;
+    --status-warning-fill: #fab219;
+    --status-critical-fill: #d03b3b;
+    /* Small-text-safe variants (>= 4.5:1 on this surface) - palette.md's "success text" role for
+       good, and darker steps of warning/critical picked the same way for this surface. */
+    --status-good-text: #006300;
+    --status-warning-text: #966200;
+    --status-critical-text: #d03b3b;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+        color-scheme: dark;
+        --surface-1: #1a1a19;
+        --text-primary: #f0efec;
+        --text-secondary: #c3c2b7;
+        --text-muted: #898781;
+        --gridline: #2c2c2a;
+        --series-1: #3987e5;
+        --status-good-fill: #0ca30c;
+        --status-warning-fill: #fab219;
+        --status-critical-fill: #e66767;
+        --status-good-text: #0ca30c;
+        --status-warning-text: #fab219;
+        --status-critical-text: #e66767;
+    }
+}
+
+:root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1: #1a1a19;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --gridline: #2c2c2a;
+    --series-1: #3987e5;
+    --status-good-fill: #0ca30c;
+    --status-warning-fill: #fab219;
+    --status-critical-fill: #e66767;
+    --status-good-text: #0ca30c;
+    --status-warning-text: #fab219;
+    --status-critical-text: #e66767;
+}
+
+.dash-card {
+    background: var(--surface-1);
+    border: 1px solid var(--gridline);
+    border-radius: 0.5rem;
+    padding: 1rem;
+    color: var(--text-primary);
+}
+
+/* Bootstrap's default heading/text-muted colors assume a light page background, not this
+   card's own theme-aware surface - without this, both go nearly invisible on the dark variant. */
+.dash-card h2 {
+    color: var(--text-primary);
+}
+
+.dash-muted {
+    color: var(--text-muted);
+}
+
+/* ----- KPI row (stat tiles) ----- */
+.dash-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.75rem;
+}
+
+.stat-tile {
+    background: var(--surface-1);
+    border: 1px solid var(--gridline);
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+}
+
+.stat-label {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+.stat-value {
+    color: var(--text-primary);
+    font-size: 1.75rem;
+    font-weight: 600;
+}
+
+/* Stat-tile value is large text (>=24px/1.5rem) so the fill-contrast status steps clear 3:1. */
+.stat-good {
+    color: var(--status-good-fill);
+}
+
+.stat-critical {
+    color: var(--status-critical-fill);
+}
+
+/* ----- Ranked horizontal bars (spending by category) ----- */
+.ranked-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.ranked-bar-row {
+    display: grid;
+    grid-template-columns: 9rem 1fr 6rem;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ranked-bar-label {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ranked-bar-track {
+    background: var(--gridline);
+    border-radius: 4px;
+    height: 20px;
+    overflow: hidden;
+}
+
+.ranked-bar-fill {
+    background: var(--series-1);
+    height: 100%;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+    min-width: 2px;
+    transition: width 0.2s ease;
+}
+
+.ranked-bar-value {
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    text-align: right;
+}
+
+/* ----- Meter rows (budget status / savings goals) ----- */
+.meter-row {
+    display: grid;
+    grid-template-columns: 7rem 1fr 3rem 5.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.meter-label {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.meter-track {
+    background: var(--gridline);
+    border-radius: 4px;
+    height: 10px;
+    overflow: hidden;
+}
+
+.meter-fill {
+    height: 100%;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+    min-width: 2px;
+}
+
+.meter-fill.meter-good {
+    background: var(--series-1);
+}
+
+.meter-fill.meter-warning {
+    background: var(--status-warning-fill);
+}
+
+.meter-fill.meter-critical {
+    background: var(--status-critical-fill);
+}
+
+.meter-figure {
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    text-align: right;
+}
+
+/* Small text (12px) - always the text-safe (>= 4.5:1) status variants, never the fill steps. */
+.meter-status {
+    font-size: 0.75rem;
+    text-align: right;
+}
+
+.meter-status.status-good {
+    color: var(--status-good-text);
+}
+
+.meter-status.status-warning {
+    color: var(--status-warning-text);
+}
+
+.meter-status.status-critical {
+    color: var(--status-critical-text);
+}

@@ -1,20 +1,256 @@
 @page "/"
 @attribute [Authorize]
+@rendermode InteractiveServer
 
-<PageTitle>Home</PageTitle>
+@inject IncomeService IncomeService
+@inject ExpenseService ExpenseService
+@inject BudgetService BudgetService
+@inject SavingsGoalService SavingsGoalService
+@inject RecurringBillService BillService
 
-<h1>Budget Planner</h1>
+<PageTitle>Dashboard</PageTitle>
 
-<p>Welcome back. Get started by recording your <a href="income">income</a> and
-<a href="expenses">expenses</a>, organized by <a href="categories">category</a>, and set up
-your <a href="bills">recurring bills</a> so you can see what's coming up. Set spending
-<a href="budgets">limits</a> for your categories to track how you're doing against your plan,
-and set up <a href="savings-goals">savings goals</a> to see your progress and projected
-completion date.</p>
+<h1>Dashboard</h1>
 
-<p>Once you've entered your financial information, head to your <a href="plan">Financial Plan</a>
-for a recommended monthly plan that prioritizes your required bills and essential expenses,
-then your savings goals by priority, then your discretionary budget categories - and flags
-anything your income can't cover. Curious how a raise, a new bill, or any other change would
-play out? Try a <a href="what-if">what-if scenario</a> and compare it to your current plan
-without touching your real data.</p>
+<div class="row mb-3 g-2 align-items-end">
+    <div class="col-auto">
+        <label class="form-label">From</label>
+        <InputDate @bind-Value="periodStart" @bind-Value:after="ReloadAsync" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">To</label>
+        <InputDate @bind-Value="periodEnd" @bind-Value:after="ReloadAsync" class="form-control" />
+    </div>
+</div>
+
+@if (!loaded)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="viz-root">
+        <div class="dash-kpi-row mb-4">
+            <div class="stat-tile">
+                <div class="stat-label">Income</div>
+                <div class="stat-value">@totalIncome.ToString("C")</div>
+            </div>
+            <div class="stat-tile">
+                <div class="stat-label">Expenses</div>
+                <div class="stat-value">@totalExpenses.ToString("C")</div>
+            </div>
+            <div class="stat-tile">
+                <div class="stat-label">Net</div>
+                <div class="stat-value @(net >= 0 ? "stat-good" : "stat-critical")">
+                    @(net >= 0 ? "+" : "")@net.ToString("C")
+                </div>
+                <div class="stat-label">@(net >= 0 ? "On track" : "Spending more than you earn")</div>
+            </div>
+        </div>
+
+        <div class="dash-card mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">Spending by Category</h2>
+                @if (categoryTotals.Count > 0)
+                {
+                    <button class="btn btn-sm btn-link" @onclick="() => showCategoryTable = !showCategoryTable">
+                        @(showCategoryTable ? "Show chart" : "View as table")
+                    </button>
+                }
+            </div>
+            @if (categoryTotals.Count == 0)
+            {
+                <p class="dash-muted mb-0">No expenses recorded for this period.</p>
+            }
+            else if (showCategoryTable)
+            {
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Category</th><th>Amount</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in categoryTotals)
+                    {
+                        <tr><td>@item.CategoryName</td><td>@item.Total.ToString("C")</td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                var maxTotal = categoryTotals[0].Total;
+                <div class="ranked-bars" role="img" aria-label="Spending by category, ranked highest to lowest">
+                    @foreach (var item in categoryTotals)
+                    {
+                        var widthPct = maxTotal > 0 ? (double)(item.Total / maxTotal * 100) : 0;
+                        <div class="ranked-bar-row" tabindex="0">
+                            <span class="ranked-bar-label">@item.CategoryName</span>
+                            <div class="ranked-bar-track">
+                                <div class="ranked-bar-fill" style="width: @widthPct.ToString("0.##")%"
+                                     title="@item.CategoryName: @item.Total.ToString("C")"></div>
+                            </div>
+                            <span class="ranked-bar-value">@item.Total.ToString("C")</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="dash-card mb-4">
+                    <h2 class="h5">Budget Status</h2>
+                    @if (budgetStatuses.Count == 0)
+                    {
+                        <p class="dash-muted mb-0">No budgets cover this period.</p>
+                    }
+                    else
+                    {
+                        @foreach (var status in budgetStatuses)
+                        {
+                            var pct = status.Budget.LimitAmount > 0
+                                ? (double)(status.ActualSpent / status.Budget.LimitAmount * 100)
+                                : 0;
+                            var clamped = Math.Min(100, Math.Max(0, pct));
+                            var fillClass = status.IsOverBudget ? "meter-critical" : status.IsProjectedToExceed ? "meter-warning" : "meter-good";
+                            var statusClass = status.IsOverBudget ? "status-critical" : status.IsProjectedToExceed ? "status-warning" : "status-good";
+                            var statusText = status.IsOverBudget ? "Over" : status.IsProjectedToExceed ? "Watch" : "On track";
+                            <div class="meter-row" tabindex="0"
+                                 title="@status.Budget.Category?.Name: @status.ActualSpent.ToString("C") of @status.Budget.LimitAmount.ToString("C")">
+                                <span class="meter-label">@status.Budget.Category?.Name</span>
+                                <div class="meter-track">
+                                    <div class="meter-fill @fillClass" style="width: @clamped.ToString("0")%"></div>
+                                </div>
+                                <span class="meter-figure">@pct.ToString("0")%</span>
+                                <span class="meter-status @statusClass">@statusText</span>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="dash-card mb-4">
+                    <h2 class="h5">Savings Goals</h2>
+                    @if (goalStatuses.Count == 0)
+                    {
+                        <p class="dash-muted mb-0">No savings goals yet.</p>
+                    }
+                    else
+                    {
+                        @foreach (var status in goalStatuses)
+                        {
+                            var clamped = Math.Min(100, Math.Max(0, status.ProgressPercent));
+                            var fillClass = status.IsComplete ? "meter-good" : status.IsOverdue ? "meter-critical" : "meter-good";
+                            var statusClass = status.IsComplete ? "status-good" : status.IsOverdue ? "status-critical" : "status-good";
+                            var statusText = status.IsComplete ? "Reached" : status.IsOverdue ? "Overdue" : "In progress";
+                            <div class="meter-row" tabindex="0"
+                                 title="@status.Goal.Name: @status.CurrentAmount.ToString("C") of @status.Goal.TargetAmount.ToString("C")">
+                                <span class="meter-label">@status.Goal.Name</span>
+                                <div class="meter-track">
+                                    <div class="meter-fill @fillClass" style="width: @clamped.ToString("0")%"></div>
+                                </div>
+                                <span class="meter-figure">@status.ProgressPercent.ToString("0")%</span>
+                                <span class="meter-status @statusClass">@statusText</span>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="dash-card mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">Upcoming Bills</h2>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="stat-label mb-0" for="upcomingWithinDays">Within the next</label>
+                    <input id="upcomingWithinDays" type="number" min="1" class="form-control form-control-sm" style="width: 5rem;"
+                           value="@upcomingWithinDays" @onchange="OnUpcomingWithinDaysChanged" />
+                    <span class="stat-label">days</span>
+                </div>
+            </div>
+            @if (upcomingBills.Count == 0)
+            {
+                <p class="dash-muted mb-0">Nothing due soon.</p>
+            }
+            else
+            {
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Bill</th><th>Due</th><th>Amount</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in upcomingBills)
+                    {
+                        <tr>
+                            <td>@item.Bill.Name</td>
+                            <td>@item.NextDueDate.ToString("MMM d, yyyy")</td>
+                            <td>@item.Bill.Amount.ToString("C")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    <p><a href="plan">View your full Financial Plan &rarr;</a></p>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private int userId;
+    private bool loaded;
+    private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly periodEnd = new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
+
+    private decimal totalIncome;
+    private decimal totalExpenses;
+    private decimal net;
+    private List<(string CategoryName, decimal Total)> categoryTotals = new();
+    private bool showCategoryTable;
+    private List<BudgetStatus> budgetStatuses = new();
+    private List<SavingsGoalStatus> goalStatuses = new();
+    private List<UpcomingBill> upcomingBills = new();
+    private int upcomingWithinDays = 14;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationState!;
+        userId = state.User.GetUserId();
+        await ReloadAsync();
+    }
+
+    // FR-24/FR-26: a single dashboard summarizing income, expenses, budgets, savings progress,
+    // and upcoming obligations for a selected period, refreshed whenever the period changes.
+    private async Task ReloadAsync()
+    {
+        totalIncome = await IncomeService.GetTotalAsync(userId, periodStart, periodEnd);
+        totalExpenses = await ExpenseService.GetTotalAsync(userId, periodStart, periodEnd);
+        net = totalIncome - totalExpenses;
+
+        categoryTotals = await ExpenseService.GetTotalsByCategoryAsync(userId, periodStart, periodEnd);
+
+        var allBudgetStatuses = await BudgetService.GetStatusesForUserAsync(userId);
+        budgetStatuses = allBudgetStatuses
+            .Where(s => s.Budget.PeriodStart <= periodEnd && s.Budget.PeriodEnd >= periodStart)
+            .ToList();
+
+        goalStatuses = await SavingsGoalService.GetStatusesForUserAsync(userId);
+
+        await ReloadUpcomingBillsAsync();
+
+        loaded = true;
+    }
+
+    private async Task ReloadUpcomingBillsAsync()
+    {
+        upcomingBills = await BillService.GetUpcomingAsync(userId, DateOnly.FromDateTime(DateTime.Today), upcomingWithinDays);
+    }
+
+    private async Task OnUpcomingWithinDaysChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var days) && days > 0)
+        {
+            upcomingWithinDays = days;
+            await ReloadUpcomingBillsAsync();
+        }
+    }
+}
