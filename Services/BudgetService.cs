@@ -6,7 +6,7 @@ namespace BudgetPlanner.Services;
 
 public record BudgetStatus(Budget Budget, decimal ActualSpent, bool IsOverBudget, bool IsProjectedToExceed, decimal? ProjectedTotal);
 
-public class BudgetService(IDbContextFactory<ApplicationDbContext> dbFactory)
+public class BudgetService(IDbContextFactory<ApplicationDbContext> dbFactory, ExpenseService expenseService, TimeProvider timeProvider)
 {
     public async Task<List<Budget>> GetForUserAsync(int userId, CancellationToken ct = default)
     {
@@ -76,37 +76,33 @@ public class BudgetService(IDbContextFactory<ApplicationDbContext> dbFactory)
         }
     }
 
-    // FR-12: actual spending (from Expenses in the same category and period) vs. the limit.
+    // FR-12: actual spending (from Expenses in the same category and period, recurring expenses
+    // included via the same projection ExpenseService and the Planning Engine use - a raw
+    // Date-range query here would silently miss a recurring expense anchored outside the period
+    // but due inside it) vs. the limit.
     // FR-13: flags budgets already over, and - for periods currently in progress - budgets on
     // track to exceed their limit by the end of the period based on the spending rate so far.
     public async Task<List<BudgetStatus>> GetStatusesForUserAsync(int userId, CancellationToken ct = default)
     {
         var budgets = await GetForUserAsync(userId, ct);
 
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
         var statuses = new List<BudgetStatus>(budgets.Count);
         foreach (var budget in budgets)
         {
-            var actual = await db.Expenses
-                .Where(e => e.UserId == userId
-                    && e.CategoryId == budget.CategoryId
-                    && e.Date >= budget.PeriodStart
-                    && e.Date <= budget.PeriodEnd)
-                .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
-
+            var actual = await expenseService.GetTotalForCategoryAsync(userId, budget.CategoryId, budget.PeriodStart, budget.PeriodEnd, ct);
             statuses.Add(BuildStatus(budget, actual));
         }
 
         return statuses;
     }
 
-    private static BudgetStatus BuildStatus(Budget budget, decimal actual)
+    private BudgetStatus BuildStatus(Budget budget, decimal actual)
     {
         var isOverBudget = actual > budget.LimitAmount;
         decimal? projectedTotal = null;
         var isProjectedToExceed = false;
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
         if (!isOverBudget && today >= budget.PeriodStart && today < budget.PeriodEnd)
         {
             var totalDays = budget.PeriodEnd.DayNumber - budget.PeriodStart.DayNumber + 1;

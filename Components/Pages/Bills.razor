@@ -13,7 +13,8 @@
     <div class="col-auto">
         <label class="form-label">Within the next</label>
         <div class="input-group">
-            <InputNumber @bind-Value="upcomingWithinDays" @bind-Value:after="ReloadUpcomingAsync" class="form-control" style="max-width: 6rem;" />
+            <input type="number" min="1" class="form-control" style="max-width: 6rem;"
+                   value="@upcomingWithinDays" @onchange="OnUpcomingWithinDaysChanged" />
             <span class="input-group-text">days</span>
         </div>
     </div>
@@ -164,6 +165,18 @@ else
     private async Task ReloadUpcomingAsync()
     {
         upcoming = await BillService.GetUpcomingAsync(userId, DateOnly.FromDateTime(DateTime.Today), upcomingWithinDays);
+    }
+
+    // A zero or negative window would silently produce an always-empty "upcoming" list rather
+    // than a clear error, so invalid values are rejected before they're accepted (same guard as
+    // the dashboard's identical "within the next ___ days" control).
+    private async Task OnUpcomingWithinDaysChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var days) && days > 0)
+        {
+            upcomingWithinDays = days;
+            await ReloadUpcomingAsync();
+        }
     }
 
     private async Task ReloadTotalAsync()

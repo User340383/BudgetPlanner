@@ -93,6 +93,17 @@ public class ExpenseService(IDbContextFactory<ApplicationDbContext> dbFactory)
         return expense.Date >= start && expense.Date <= end ? expense.Amount : 0m;
     }
 
+    // Actual spending for a single category over a period, recurrence-aware - what BudgetService
+    // uses to compare against a category's limit. A raw "Date between start and end" query here
+    // would silently miss a recurring expense anchored outside the period but due inside it.
+    public async Task<decimal> GetTotalForCategoryAsync(
+        int userId, int categoryId, DateOnly start, DateOnly end, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var expenses = await db.Expenses.Where(e => e.UserId == userId && e.CategoryId == categoryId).ToListAsync(ct);
+        return expenses.Sum(e => AmountInRange(e, start, end));
+    }
+
     // FR-25: spending broken down by category for the dashboard's "Spending by category" chart,
     // highest first. Categories with nothing spent in the period are left out rather than shown
     // as zero-width bars.

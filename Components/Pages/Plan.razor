@@ -28,6 +28,11 @@
     </div>
 </div>
 
+@if (errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
 @if (plan is null)
 {
     <p>Loading...</p>
@@ -162,6 +167,7 @@ else
     private DateOnly periodStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private DateOnly periodEnd = new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
     private FinancialPlan? plan;
+    private string? errorMessage;
     private Dictionary<int, decimal> savingsInputs = new();
     private Dictionary<int, decimal> budgetInputs = new();
 
@@ -184,6 +190,13 @@ else
     // meaningless).
     private async Task GenerateAsync()
     {
+        errorMessage = null;
+        if (periodEnd < periodStart)
+        {
+            errorMessage = "Period end must be on or after period start.";
+            return;
+        }
+
         touchedSavingsGoalIds.Clear();
         touchedBudgetIds.Clear();
         plan = await PlanningService.GeneratePlanAsync(userId, periodStart, periodEnd);

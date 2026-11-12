@@ -12,7 +12,7 @@ public record SavingsGoalStatus(
     bool IsOverdue,
     DateOnly? ProjectedCompletionDate);
 
-public class SavingsGoalService(IDbContextFactory<ApplicationDbContext> dbFactory)
+public class SavingsGoalService(IDbContextFactory<ApplicationDbContext> dbFactory, TimeProvider timeProvider)
 {
     public async Task<List<SavingsGoal>> GetForUserAsync(int userId, CancellationToken ct = default)
     {
@@ -103,7 +103,7 @@ public class SavingsGoalService(IDbContextFactory<ApplicationDbContext> dbFactor
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var statuses = new List<SavingsGoalStatus>(goals.Count);
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
 
         foreach (var goal in goals)
         {

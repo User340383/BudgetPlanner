@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="BudgetPlanner.csproj" />
+  <Project Path="BudgetPlanner.Tests/BudgetPlanner.Tests.csproj" />
+</Solution>

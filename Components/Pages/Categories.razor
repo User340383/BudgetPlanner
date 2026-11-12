@@ -45,7 +45,7 @@ else
                 <td style="max-width: 20rem;">
                     @if (renamingId == category.Id)
                     {
-                        <input class="form-control" @bind="renameValue" @bind:event="oninput" />
+                        <input class="form-control" @bind="renameValue" @bind:event="oninput" maxlength="100" />
                     }
                     else
                     {
@@ -125,6 +125,12 @@ else
         if (string.IsNullOrWhiteSpace(renameValue))
         {
             errorMessage = "Category name cannot be blank.";
+            return;
+        }
+
+        if (renameValue.Trim().Length > 100)
+        {
+            errorMessage = "Category name cannot be longer than 100 characters.";
             return;
         }
 

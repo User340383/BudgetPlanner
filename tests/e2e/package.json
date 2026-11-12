@@ -1,0 +1,12 @@
+{
+  "name": "budgetplanner-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "UI (end-to-end) tests for BudgetPlanner, driving a real browser against a running instance of the app.",
+  "scripts": {
+    "test": "node golden-path.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0"
+  }
+}

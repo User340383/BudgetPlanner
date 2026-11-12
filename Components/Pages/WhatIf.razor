@@ -75,6 +75,10 @@ else
 @if (selectedScenarioId is not null)
 {
     <h2 class="h4 mt-4">Compare</h2>
+    @if (errorMessage is not null)
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
     <div class="row mb-3 g-2 align-items-end">
         <div class="col-auto">
             <label class="form-label">From</label>
@@ -159,6 +163,7 @@ else
     private DateOnly periodEnd = new(DateTime.Today.Year, DateTime.Today.Month, DateTime.DaysInMonth(DateTime.Today.Year, DateTime.Today.Month));
     private FinancialPlan? currentPlan;
     private FinancialPlan? scenarioPlan;
+    private string? errorMessage;
 
     protected override async Task OnInitializedAsync()
     {
@@ -248,6 +253,7 @@ else
     // both so the UI can show them side by side.
     private async Task CompareAsync()
     {
+        errorMessage = null;
         if (selectedScenarioId is not int id)
         {
             return;
@@ -256,6 +262,14 @@ else
         var scenario = scenarios?.FirstOrDefault(s => s.Id == id);
         if (scenario is null)
         {
+            return;
+        }
+
+        if (periodEnd < periodStart)
+        {
+            errorMessage = "Period end must be on or after period start.";
+            currentPlan = null;
+            scenarioPlan = null;
             return;
         }
 

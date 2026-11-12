@@ -52,6 +52,11 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
+// Injected rather than called directly as DateTime.Today/.Now, so BudgetService and
+// SavingsGoalService's date-dependent logic (projections, overdue checks) can be tested against
+// a fixed date instead of whatever day the test happens to run on.
+builder.Services.AddSingleton(TimeProvider.System);
+
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<IncomeService>();
 builder.Services.AddScoped<ExpenseService>();
