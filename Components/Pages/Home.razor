@@ -7,6 +7,7 @@
 @inject BudgetService BudgetService
 @inject SavingsGoalService SavingsGoalService
 @inject RecurringBillService BillService
+@inject DemoDataSeederService DemoDataSeeder
 
 <PageTitle>Dashboard</PageTitle>
 
@@ -22,6 +23,16 @@
         <InputDate @bind-Value="periodEnd" @bind-Value:after="ReloadAsync" class="form-control" />
     </div>
 </div>
+
+@if (loaded && isEmpty)
+{
+    <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>This account doesn't have any financial data yet.</span>
+        <button class="btn btn-primary btn-sm" @onclick="SeedDemoDataAsync" disabled="@seeding">
+            @(seeding ? "Loading sample data..." : "Load sample data")
+        </button>
+    </div>
+}
 
 @if (!loaded)
 {
@@ -210,6 +221,8 @@ else
     private List<SavingsGoalStatus> goalStatuses = new();
     private List<UpcomingBill> upcomingBills = new();
     private int upcomingWithinDays = 14;
+    private bool isEmpty;
+    private bool seeding;
 
     protected override async Task OnInitializedAsync()
     {
@@ -237,7 +250,25 @@ else
 
         await ReloadUpcomingBillsAsync();
 
+        // Drives the "load sample data" prompt below - checked across all of the user's data,
+        // not just the selected period, so it doesn't show up for an active account that simply
+        // has nothing in the currently-viewed date range.
+        isEmpty = (await IncomeService.GetForUserAsync(userId)).Count == 0
+            && (await ExpenseService.GetForUserAsync(userId)).Count == 0
+            && (await BillService.GetForUserAsync(userId)).Count == 0
+            && goalStatuses.Count == 0;
+
         loaded = true;
+    }
+
+    // Week 13: "prepare demonstration data" - populates a realistic sample scenario for this
+    // account so the app can be demoed without manually entering a dozen records first.
+    private async Task SeedDemoDataAsync()
+    {
+        seeding = true;
+        await DemoDataSeeder.SeedForUserAsync(userId);
+        await ReloadAsync();
+        seeding = false;
     }
 
     private async Task ReloadUpcomingBillsAsync()

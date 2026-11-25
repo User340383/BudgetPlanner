@@ -65,6 +65,7 @@ builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<SavingsGoalService>();
 builder.Services.AddScoped<PlanningService>();
 builder.Services.AddScoped<FinancialScenarioService>();
+builder.Services.AddScoped<DemoDataSeederService>();
 
 var app = builder.Build();
 
